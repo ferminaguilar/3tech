@@ -2,23 +2,24 @@
 
 namespace Drupal\viewsreference\Plugin\Field\FieldWidget;
 
+use Drupal\Core\Field\Attribute\FieldWidget;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Field\Plugin\Field\FieldWidget\EntityReferenceAutocompleteWidget;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Symfony\Component\Validator\ConstraintViolationInterface;
 
 /**
  * Plugin implementation of the 'entity_reference_autocomplete' widget.
  *
- * @FieldWidget(
- *   id = "viewsreference_autocomplete",
- *   label = @Translation("Views reference autocomplete"),
- *   description = @Translation("An autocomplete views reference field."),
- *   field_types = {
- *     "viewsreference"
- *   }
- * )
+ * @internal
  */
+#[FieldWidget(
+  id: 'viewsreference_autocomplete',
+  label: new TranslatableMarkup('Views reference autocomplete'),
+  description: new TranslatableMarkup('An autocomplete views reference field.'),
+  field_types: ['viewsreference'],
+)]
 class ViewsReferenceWidget extends EntityReferenceAutocompleteWidget {
 
   use ViewsReferenceTrait;
@@ -40,24 +41,7 @@ class ViewsReferenceWidget extends EntityReferenceAutocompleteWidget {
       $element['target_id']['#selection_settings']['options'] = ['preselected_list' => $preselected_list];
     }
 
-    $form['#validate'][] = [$this, 'elementValidate'];
     return $element;
-  }
-
-  /**
-   * Validate that a display ID is selected for a View.
-   *
-   * @param array $element
-   *   The form element.
-   * @param \Drupal\Core\Form\FormStateInterface $form_state
-   *   The form state.
-   */
-  public function elementValidate(array $element, FormStateInterface $form_state) {
-    $key = $this->fieldDefinition->getName();
-    $field_values = $form_state->getValue($key);
-    if (is_array($field_values)) {
-      self::validateDisplayId($field_values, $form_state, $key);
-    }
   }
 
   /**

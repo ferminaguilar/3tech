@@ -13,3 +13,13 @@ function mercury_editor_templates_update_9001(&$sandbox) {
   $field_storage_definitions = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions('me_template');
   \Drupal::service('entity.definition_update_manager')->updateFieldableEntityType($entity_type, $field_storage_definitions, $sandbox);
 }
+
+/**
+ * Add categories and contexts fields to the me_template entity type.
+ */
+function mercury_editor_templates_update_10001() {
+  $update_manager = \Drupal::entityDefinitionUpdateManager();
+  $storage_definitions = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions('me_template');
+  $update_manager->installFieldStorageDefinition('categories', 'me_template', 'mercury_editor_templates', $storage_definitions['categories']);
+  $update_manager->installFieldStorageDefinition('contexts', 'me_template', 'mercury_editor_templates', $storage_definitions['contexts']);
+}

@@ -1,0 +1,13 @@
+name: Mercury Editor Skip Form Test
+description: 'Test module for components that skip the create form.'
+package: 'Testing'
+type: module
+core_version_requirement: ^10 || ^11
+dependencies:
+  - mercury_editor:mercury_editor_setup_test
+  - drupal:options
+
+# Information added by Drupal.org packaging script on 2026-12-07
+version: '3.1.2'
+project: 'mercury_editor'
+datestamp: 1796683328

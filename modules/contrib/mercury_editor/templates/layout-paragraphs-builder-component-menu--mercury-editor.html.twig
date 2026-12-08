@@ -8,26 +8,50 @@
     </div>
     <div class="lpb-component-list__group">
       {% for group in groups %}
-        {% if group.items|length > 0 %}
+        {% set has_items = (group.subgroups is defined) ? (group.subgroups|length > 0) : (group.items|length > 0) %}
+        {% if has_items %}
         <div class="lpb-component-list__group--content">
           <h3 class="lpb-component-list__group-label">{{ group.label }}</h3>
-          {% for type in group.items %}
-            {% set link_attributes = type.link_attributes %}
-            <div class="lpb-component-list__item type-{{ type.id }}" data-type="{{type.id}}" data-me-icon="{{ type.icon }}">
-							{# Add background image style if image is set for the type. #}
-              {% if type.image %}
-              <style>
-                .lpb-component-list__item.type-{{ type.id }} a::before {
-                  background: url({{ type.image }});
-                  background-size: cover;
-                }
-              </style>
+          {% if group.subgroups is defined %}
+            {% for subgroup in group.subgroups %}
+              {% if subgroup.label %}
+                <h4 class="lpb-component-list__subgroup-label">{{ subgroup.label }}</h4>
               {% endif %}
-              <a{{type.link_attributes.setAttribute('href',type.url)}}>
-                {{ type.label }}
-              </a>
-            </div>
-          {% endfor %}
+              {% for type in subgroup.items %}
+                <div class="lpb-component-list__item type-{{ type.id }}" data-type="{{ type.id }}" data-me-icon="{{ type.icon }}">
+                  {% if type.image %}
+                  <style>
+                    .lpb-component-list__item.type-{{ type.id }} a::before {
+                      background: url({{ type.image }});
+                      background-size: cover;
+                    }
+                  </style>
+                  {% endif %}
+                  <a{{type.link_attributes.setAttribute('href',type.url)}}>
+                    {{ type.label }}
+                  </a>
+                </div>
+              {% endfor %}
+            {% endfor %}
+          {% else %}
+            {% for type in group.items %}
+              {% set link_attributes = type.link_attributes %}
+              <div class="lpb-component-list__item type-{{ type.id }}" data-type="{{type.id}}" data-me-icon="{{ type.icon }}">
+                {# Add background image style if image is set for the type. #}
+                {% if type.image %}
+                <style>
+                  .lpb-component-list__item.type-{{ type.id }} a::before {
+                    background: url({{ type.image }});
+                    background-size: cover;
+                  }
+                </style>
+                {% endif %}
+                <a{{type.link_attributes.setAttribute('href',type.url)}}>
+                  {{ type.label }}
+                </a>
+              </div>
+            {% endfor %}
+          {% endif %}
         </div>
         {% endif %}
       {% endfor %}

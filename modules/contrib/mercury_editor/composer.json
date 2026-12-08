@@ -38,7 +38,8 @@
   "require-dev": {
     "drush/drush": "^11 || ^12 || ^13",
     "drupal/coder": "8.3.x-dev",
-    "drupal/heading": "^2.0"
+    "drupal/heading": "^2.0",
+    "drupal/inline_entity_form": "^3.0"
   },
   "config": {
     "allow-plugins": {

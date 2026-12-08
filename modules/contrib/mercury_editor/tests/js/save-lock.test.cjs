@@ -42,11 +42,13 @@ function setup({ cancel = false, throwSerialize = false } = {}) {
   });
   let requests = 0;
   const Drupal = {
+    AjaxCommands: function AjaxCommands() {},
     Ajax: function Ajax(element) {
       this.element = element;
       this.options = {};
     },
   };
+  Drupal.AjaxCommands.prototype.redirect = () => {};
   Drupal.Ajax.prototype.beforeSerialize = () => {
     if (throwSerialize) throw new Error('Serialization failed');
   };

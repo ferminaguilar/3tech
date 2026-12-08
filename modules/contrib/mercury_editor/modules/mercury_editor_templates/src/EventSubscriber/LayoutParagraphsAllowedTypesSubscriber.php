@@ -76,9 +76,16 @@ class LayoutParagraphsAllowedTypesSubscriber implements EventSubscriberInterface
       $max_depth_exceeded = TRUE;
     }
 
+    // Gather contextual information for filtering.
+    $entity = $layout->getEntity();
+    $context_entity_type = $entity ? $entity->getEntityTypeId() : NULL;
+    $context_bundle = $entity ? $entity->bundle() : NULL;
+    $context_field = method_exists($layout, 'getFieldName') ? $layout->getFieldName() : NULL;
+
+    /** @var \Drupal\mercury_editor_templates\Entity\MeTemplate[] $templates */
     $templates = $this->entityTypeManager->getStorage('me_template')->loadByProperties(['status' => 1]);
     if (count($templates)) {
-      $types = $event->getTypes();
+      $template_types = [];
       foreach ($templates as $template) {
         $skip_template = FALSE;
         $paragraphs = $template->content->referencedEntities();
@@ -97,20 +104,71 @@ class LayoutParagraphsAllowedTypesSubscriber implements EventSubscriberInterface
         if ($skip_template) {
           continue;
         }
+
+        // Filter by context: if the template has contexts set, only show it
+        // when the current entity type/bundle/field matches.
+        $contexts = $template->getContexts();
+        if (!empty($contexts) && $context_entity_type && $context_bundle) {
+          $context_match = FALSE;
+          foreach ($contexts as $context_string) {
+            $parts = explode(':', $context_string, 3);
+            if ($parts[0] !== $context_entity_type || $parts[1] !== $context_bundle) {
+              continue;
+            }
+            // Bundle-only context: matches any field.
+            if (count($parts) === 2) {
+              $context_match = TRUE;
+              break;
+            }
+            // Field-specific context: only match when field name is provided.
+            if (count($parts) === 3 && $context_field !== NULL && $parts[2] === $context_field) {
+              $context_match = TRUE;
+              break;
+            }
+          }
+          if (!$context_match) {
+            continue;
+          }
+        }
+
         $url = Url::fromRoute('mercury_editor_templates.insert_template', [
           'layout_paragraphs_layout' => $event->getLayout()->id(),
           'me_template' => $template->id(),
         ], ['query' => $this->request->query->all()]);
-        $types['me_template_' . $template->id()] = [
-          'id' => 'me_template_' . $template->id(),
-          'label' => $template->label(),
-          'image' => FALSE,
-          'is_section' => TRUE,
-          'is_template' => TRUE,
-          'url_object' => $url,
-        ];
+
+        // Build one entry per category (prefixed label), or one unprefixed
+        // entry if the template has no categories. Entries are collected and
+        // sorted alphabetically so categories cluster naturally.
+        $categories = $template->getCategories();
+        if (empty($categories)) {
+          $template_types['me_template_' . $template->id()] = [
+            'id' => 'me_template_' . $template->id(),
+            'label' => $template->label(),
+            'image' => FALSE,
+            'is_section' => FALSE,
+            'is_template' => TRUE,
+            'url_object' => $url,
+          ];
+        }
+        else {
+          foreach ($categories as $category) {
+            $key = 'me_template_' . $template->id() . '_cat_' . md5($category);
+            $template_types[$key] = [
+              'id' => $key,
+              'label' => $category . ': ' . $template->label(),
+              'image' => FALSE,
+              'is_section' => FALSE,
+              'is_template' => TRUE,
+              'url_object' => $url,
+            ];
+          }
+        }
       }
-      $event->setTypes($types);
+
+      // Sort template entries alphabetically so categories cluster together.
+      uasort($template_types, fn($a, $b) => strcasecmp($a['label'], $b['label']));
+
+      $event->setTypes($types + $template_types);
     }
   }
 

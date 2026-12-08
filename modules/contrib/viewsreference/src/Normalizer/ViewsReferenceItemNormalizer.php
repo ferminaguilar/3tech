@@ -9,6 +9,8 @@ if (class_exists('Drupal\hal\Normalizer\EntityReferenceItemNormalizer')) {
 
   /**
    * Defines a class for normalizing ViewsReferenceItems.
+   *
+   * @internal
    */
   class ViewsReferenceItemNormalizer extends EntityReferenceItemNormalizer {
 
@@ -18,6 +20,15 @@ if (class_exists('Drupal\hal\Normalizer\EntityReferenceItemNormalizer')) {
      * @var string
      */
     protected $supportedInterfaceOrClass = ViewsReferenceItem::class;
+
+    /**
+     * {@inheritdoc}
+     */
+    public function getSupportedTypes(?string $format): array {
+      return [
+        ViewsReferenceItem::class => TRUE,
+      ];
+    }
 
     /**
      * {@inheritdoc}

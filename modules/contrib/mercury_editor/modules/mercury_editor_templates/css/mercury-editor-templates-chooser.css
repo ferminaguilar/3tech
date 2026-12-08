@@ -1,0 +1,21 @@
+/* Template items use the star icon. This rule mirrors the main component-icons
+   library but uses a path relative to this CSS file as a reliable fallback. */
+[data-me-icon="star"] {
+  --me-component-icon-image: url(../../../images/component-icons/component-icon--star.svg);
+}
+
+.lpb-component-list__subgroup-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #666;
+  margin: 0.75rem 0 0.25rem;
+  padding: 0;
+  width: 100%;
+}
+
+.lpb-component-list__group-label + .lpb-component-list__subgroup-label {
+  margin-top: 0.25rem;
+}

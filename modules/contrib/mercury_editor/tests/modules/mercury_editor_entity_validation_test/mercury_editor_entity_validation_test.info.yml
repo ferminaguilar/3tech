@@ -1,0 +1,13 @@
+name: Mercury Editor Entity Validation Test
+description: 'Refuses to save a test node while one of its components holds placeholder text.'
+package: 'Testing'
+type: module
+core_version_requirement: ^10 || ^11
+dependencies:
+  - mercury_editor:mercury_editor
+  - mercury_editor:mercury_editor_startup_demo
+
+# Information added by Drupal.org packaging script on 2026-12-07
+version: '3.1.2'
+project: 'mercury_editor'
+datestamp: 1796683328

@@ -7,6 +7,7 @@ use Drupal\Core\Entity\EntityChangedTrait;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\mercury_editor_templates\MeTemplateInterface;
 use Drupal\user\EntityOwnerTrait;
 
@@ -68,6 +69,32 @@ class MeTemplate extends ContentEntityBase implements MeTemplateInterface {
 
   use EntityChangedTrait;
   use EntityOwnerTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getCategories(): array {
+    $values = [];
+    foreach ($this->get('categories') as $item) {
+      if (!empty($item->value)) {
+        $values[] = $item->value;
+      }
+    }
+    return $values;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getContexts(): array {
+    $values = [];
+    foreach ($this->get('contexts') as $item) {
+      if (!empty($item->value)) {
+        $values[] = $item->value;
+      }
+    }
+    return $values;
+  }
 
   /**
    * {@inheritdoc}
@@ -140,6 +167,31 @@ class MeTemplate extends ContentEntityBase implements MeTemplateInterface {
     $fields['changed'] = BaseFieldDefinition::create('changed')
       ->setLabel(t('Changed'))
       ->setDescription(t('The time that the Mercury Editor template was last edited.'));
+
+    $fields['categories'] = BaseFieldDefinition::create('string')
+      ->setLabel(t('Categories'))
+      ->setDescription(t('Categories for grouping and filtering templates.'))
+      ->setCardinality(FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED)
+      ->setSetting('max_length', 128)
+      ->setDisplayOptions('form', [
+        'type' => 'string_textfield',
+        'weight' => 5,
+      ])
+      ->setDisplayConfigurable('form', TRUE)
+      ->setDisplayOptions('view', [
+        'label' => 'above',
+        'type' => 'string',
+        'weight' => 5,
+      ])
+      ->setDisplayConfigurable('view', TRUE);
+
+    $fields['contexts'] = BaseFieldDefinition::create('string')
+      ->setLabel(t('Contexts'))
+      ->setDescription(t('Contextual availability as "entity_type:bundle" or "entity_type:bundle:field_name" strings.'))
+      ->setCardinality(FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED)
+      ->setSetting('max_length', 255)
+      ->setDisplayConfigurable('form', FALSE)
+      ->setDisplayConfigurable('view', FALSE);
 
     $fields['content'] = BaseFieldDefinition::create('entity_reference_revisions')
       ->setLabel(t('Template Content'))

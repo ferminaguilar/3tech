@@ -123,6 +123,60 @@ function mercury_editor_templates_preprocess_layout_paragraphs_builder_controls(
 }
 
 /**
+ * Implements hook_preprocess_layout_paragraphs_builder_component_menu__mercury_editor().
+ *
+ * Restructures the flat "Templates" group items (which carry "Category: Name"
+ * prefixed labels) into ordered subgroups so the Twig template can render
+ * them with visual subgroup headings.
+ *
+ * Uncategorized templates (no ": " delimiter in their label) are placed first
+ * without a heading. Named categories follow in alphabetical order with each
+ * category name rendered as an <h4> subgroup label. The item labels have their
+ * category prefix stripped when placed inside a named subgroup.
+ */
+function mercury_editor_templates_preprocess_layout_paragraphs_builder_component_menu__mercury_editor(array &$variables): void {
+  if (empty($variables['groups']['templates']['items'])) {
+    return;
+  }
+
+  $uncategorized = [];
+  $categorized = [];
+
+  foreach ($variables['groups']['templates']['items'] as $id => $item) {
+    // Use the star icon for all template items for a clean, consistent appearance.
+    $item['icon'] = 'star';
+    $delimiter_pos = strpos($item['label'], ': ');
+    if ($delimiter_pos === FALSE) {
+      $uncategorized[$id] = $item;
+    }
+    else {
+      $category = substr($item['label'], 0, $delimiter_pos);
+      $item['label'] = substr($item['label'], $delimiter_pos + 2);
+      $categorized[$category][$id] = $item;
+    }
+  }
+
+  // Sort named categories alphabetically, case-insensitive.
+  uksort($categorized, 'strcasecmp');
+
+  // Build subgroups: uncategorized first (empty label = no heading rendered),
+  // then one entry per named category.
+  $subgroups = [];
+  if (!empty($uncategorized)) {
+    $subgroups[] = ['label' => '', 'items' => $uncategorized];
+  }
+  foreach ($categorized as $category_label => $items) {
+    $subgroups[] = ['label' => $category_label, 'items' => $items];
+  }
+
+  $variables['groups']['templates']['subgroups'] = $subgroups;
+  // Clear items to prevent double-rendering in the template.
+  $variables['groups']['templates']['items'] = [];
+
+  $variables['#attached']['library'][] = 'mercury_editor_templates/mercury_editor_templates_chooser';
+}
+
+/**
  * Implements hook_entity_type_build().
  */
 function mercury_editor_templates_entity_type_build(array &$entity_types) {

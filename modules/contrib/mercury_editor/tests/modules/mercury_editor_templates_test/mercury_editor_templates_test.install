@@ -5,19 +5,57 @@
  * Install hooks for Mercury Editor Templates Test module.
  */
 
+declare(strict_types=1);
+
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\node\Entity\NodeType;
+
 /**
  * Implements hook_install().
  */
 function mercury_editor_templates_test_install() {
-  // Update the field widget to all nesting of sections.
+  // Update the field widget to allow nesting of sections.
   $form_display = \Drupal::service('entity_display.repository')->getFormDisplay('node', 'me_test_ct');
   $lp_field = $form_display->getComponent('field_me_test_content');
   $lp_field['settings']['nesting_depth'] = 1;
   $form_display->setComponent('field_me_test_content', $lp_field)->save();
 
+  // Add a second LP field on me_test_ct for field-level context testing.
+  mercury_editor_startup_demo_make_paragraph_field(
+    'node',
+    'me_test_ct',
+    'field_me_test_content_2',
+    'Content 2',
+    [],
+    'layout_paragraphs',
+    'layout_paragraphs',
+    ['settings' => ['nesting_depth' => 0]],
+  );
+
+  // Create a second node content type for bundle-context testing.
+  NodeType::create([
+    'type' => 'me_test_ct_2',
+    'name' => 'ME Test Content Type 2',
+  ])->save();
+
+  // Attach the LP field to the second content type (reuses existing
+  // field_me_test_content FieldStorage; creates a new FieldConfig).
+  mercury_editor_startup_demo_make_paragraph_field(
+    'node',
+    'me_test_ct_2',
+    'field_me_test_content',
+    'Content',
+    [],
+    'layout_paragraphs',
+    'layout_paragraphs',
+    ['settings' => ['nesting_depth' => 0]],
+  );
+
   $config = Drupal::configFactory()->getEditable('mercury_editor.settings');
   $bundles = $config->get('bundles');
   $bundles['me_template']['me_template'] = 'me_template';
+  $bundles['node']['me_test_ct_2'] = 'me_test_ct_2';
   $config->set('bundles', $bundles)->save();
 }
 
@@ -25,9 +63,46 @@ function mercury_editor_templates_test_install() {
  * Implements hook_uninstall().
  */
 function mercury_editor_templates_test_uninstall() {
-  // Delete all me_template entities with the label "-- Me Test Templates --".
-  $templates = Drupal::entityTypeManager()->getStorage('me_template')->loadByProperties(['label' => '-- Mercury Editor Templates Test --']);
-  foreach ($templates as $template) {
-    $template->delete();
+  // Delete ALL me_template entities created during tests.
+  $storage = Drupal::entityTypeManager()->getStorage('me_template');
+  $storage->delete($storage->loadMultiple());
+
+  // Delete all nodes of the second test content type.
+  $node_storage = Drupal::entityTypeManager()->getStorage('node');
+  $nids = $node_storage->getQuery()
+    ->accessCheck(FALSE)
+    ->condition('type', 'me_test_ct_2')
+    ->execute();
+  if ($nids) {
+    $node_storage->delete($node_storage->loadMultiple($nids));
+  }
+
+  // Remove the FieldConfig for me_test_ct_2 (NOT the FieldStorage — me_test_ct
+  // still uses field_me_test_content).
+  $field_config_ct2 = FieldConfig::loadByName('node', 'me_test_ct_2', 'field_me_test_content');
+  if ($field_config_ct2) {
+    $field_config_ct2->delete();
+  }
+
+  // Delete the second content type.
+  $node_type = NodeType::load('me_test_ct_2');
+  if ($node_type) {
+    $node_type->delete();
+  }
+
+  // Remove me_test_ct_2 from Mercury Editor bundle settings.
+  $config = Drupal::configFactory()->getEditable('mercury_editor.settings');
+  $bundles = $config->get('bundles');
+  unset($bundles['node']['me_test_ct_2']);
+  $config->set('bundles', $bundles)->save();
+
+  // Remove the second LP field added for context testing.
+  $field_config = FieldConfig::loadByName('node', 'me_test_ct', 'field_me_test_content_2');
+  if ($field_config) {
+    $field_config->delete();
+  }
+  $field_storage = FieldStorageConfig::loadByName('node', 'field_me_test_content_2');
+  if ($field_storage) {
+    $field_storage->delete();
   }
 }

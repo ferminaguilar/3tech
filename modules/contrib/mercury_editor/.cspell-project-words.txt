@@ -11,6 +11,7 @@ cstop
 csvg
 dockable
 dropbtn
+effectful
 fdefs
 fielfield
 flinear
@@ -26,6 +27,7 @@ jotform
 mercuryeditor
 mercuryeditortestblock
 morphdom
+mousedowns
 onecolumn
 onethird
 pxtorem
@@ -33,6 +35,7 @@ prefilter
 threecolumn
 twocolumn
 twothirds
+uncat
 undock
 xsmall
 effectful

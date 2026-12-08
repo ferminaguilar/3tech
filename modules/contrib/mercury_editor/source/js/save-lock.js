@@ -3,6 +3,8 @@
   let restore = [];
   let waiting = [];
 
+  let redirecting = false;
+
   const isLocked = () => owner !== null;
   const isSave = (element) =>
     element?.name === 'mercury_editor_save' &&
@@ -53,10 +55,21 @@
 
   Drupal.mercuryEditorSaveLock = {
     isLocked,
+    isRedirecting: () => redirecting,
     afterUnlock(callback) {
       if (isLocked()) waiting.push(callback);
       else callback();
     },
+  };
+
+  // Once a response sends the browser elsewhere, the editor must not start
+  // another request. Saving can remove access to the editor, so a late
+  // autosave would fail and its error handler would reload this page over
+  // the redirect.
+  const redirect = Drupal.AjaxCommands.prototype.redirect;
+  Drupal.AjaxCommands.prototype.redirect = function markRedirect(...args) {
+    redirecting = true;
+    return redirect.apply(this, args);
   };
 
   // Guard Drupal's request entry points, including programmatic executions.

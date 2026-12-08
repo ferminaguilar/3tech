@@ -7,7 +7,7 @@ dependencies:
   - mercury_editor:mercury_editor_setup_test
   - mercury_editor:mercury_editor_templates
 
-# Information added by Drupal.org packaging script on 2026-11-19
-version: '3.1.0'
+# Information added by Drupal.org packaging script on 2026-12-07
+version: '3.1.2'
 project: 'mercury_editor'
-datestamp: 1795110925
+datestamp: 1796683328

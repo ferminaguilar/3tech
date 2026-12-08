@@ -110,6 +110,39 @@
       .on('ajaxSend.meAjaxBusy', setBusy)
       .on('ajaxComplete.meAjaxBusy', clearBusy);
 
+    // A request sent by a button of the form (an inline entity form's Remove, a
+    // widget's own buttons) can change the form's state without changing any
+    // input value, which the serialization below cannot see. Such a request
+    // marks the form dirty so the next poll submits it. The auto-update's own
+    // request is recognized by being sent by the form's .me-autosave-btn.
+    const formOf = (settings) => {
+      const params = new URLSearchParams(settings.data || '');
+      const trigger = params.get('_triggering_element_name');
+      if (!trigger) {
+        return null;
+      }
+      const forms = document.querySelectorAll(
+        'mercury-dialog .layout-paragraphs-component-form, mercury-dialog .me-entity-form',
+      );
+      const form = [...forms].find(
+        (candidate) =>
+          candidate.querySelector('input[name="form_id"]')?.value ===
+          params.get('form_id'),
+      );
+      if (!form || form.querySelector('.me-autosave-btn')?.name === trigger) {
+        return null;
+      }
+      return form;
+    };
+    $(document)
+      .off('.meAutosaveDirty')
+      .on('ajaxComplete.meAutosaveDirty', (event, xhr, settings) => {
+        const form = formOf(settings);
+        if (form) {
+          form.meFormDirty = true;
+        }
+      });
+
     let interacting = false;
     Drupal.mercuryEditorBus.on('component-event:drag', () => {
       interacting = true;
@@ -167,19 +200,26 @@
       }
       const serializedData = serializeForm(form);
       // No changes detected.
-      if (form.serializedData === serializedData) {
+      if (form.serializedData === serializedData && !form.meFormDirty) {
         return false;
       }
       form.serializedData = serializedData;
+      form.meFormDirty = false;
       return true;
     }
     let intervalId = null;
+    let exitRequested = false;
     function startAutoSaveInterval() {
       if (intervalId) {
         clearInterval(intervalId);
       }
       intervalId = setInterval(() => {
-        if (ajaxing || Drupal.mercuryEditorSaveLock?.isLocked()) {
+        if (
+          ajaxing ||
+          exitRequested ||
+          Drupal.mercuryEditorSaveLock?.isLocked() ||
+          Drupal.mercuryEditorSaveLock?.isRedirecting()
+        ) {
           return;
         }
         const autosaveForm =
@@ -213,6 +253,102 @@
           startAutoSaveInterval();
         }
       },
+    };
+
+    // Exit removes the layout tempstore, so let running requests finish first
+    // and stop auto-updates from starting while navigation is pending.
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest?.('#me-done-btn');
+      if (
+        !link ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      if (exitRequested) {
+        event.preventDefault();
+        return;
+      }
+      exitRequested = true;
+      if (!$.active) {
+        return;
+      }
+
+      event.preventDefault();
+      const url = link.href;
+      let failed = false;
+      $(document).on('ajaxError.meExit', () => {
+        failed = true;
+      });
+      const waitForRequests = () => {
+        if ($.active) {
+          $(document).one('ajaxStop.meExit', () => {
+            setTimeout(waitForRequests, 0);
+          });
+          return;
+        }
+        $(document).off('ajaxError.meExit');
+        if (failed) {
+          exitRequested = false;
+        } else {
+          window.location.assign(url);
+        }
+      };
+      waitForRequests();
+    });
+
+    // If the user cancels the browser's leave-page warning, resume auto-updates
+    // when they next interact with the editor.
+    window.addEventListener('beforeunload', () => {
+      if (!exitRequested) {
+        return;
+      }
+      const resume = () => {
+        exitRequested = false;
+        document.removeEventListener('pointerdown', resume, true);
+        document.removeEventListener('keydown', resume, true);
+      };
+      document.addEventListener('pointerdown', resume, true);
+      document.addEventListener('keydown', resume, true);
+    });
+
+    // A request sent by a control of an auto-updated form, such as a widget's
+    // button, waits until the requests that are running have been answered.
+    // A form that was only just opened is not in the form cache yet: the first
+    // auto-update and a button's request can then leave with the same build ID,
+    // and each answer replaces it with a new one of its own. The browser can
+    // apply only the first. When that is the auto-update's, the form goes on
+    // with the copy that lacks what the button did, although the page shows it.
+    const eventResponse = Drupal.Ajax.prototype.eventResponse;
+    Drupal.Ajax.prototype.eventResponse = function queuedEventResponse(
+      element,
+      event,
+    ) {
+      const ajax = this;
+      const form = element?.closest?.(
+        'mercury-dialog .layout-paragraphs-component-form, mercury-dialog .me-entity-form',
+      );
+      // An older preview response can otherwise restore a deleted component.
+      const deleteConfirmation =
+        element?.matches?.('.lpb-btn--confirm-delete') &&
+        element.closest('mercury-dialog');
+      if ((!form && !deleteConfirmation) || !ajaxing) {
+        return eventResponse.call(ajax, element, event);
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      $(document).one('ajaxStop.meAjaxQueue', () => {
+        // An answer may have replaced the control: its request is then moot.
+        if (document.contains(element)) {
+          Drupal.Ajax.prototype.eventResponse.call(ajax, element, event);
+        }
+      });
+      return undefined;
     };
   })(Drupal, drupalSettings, jQuery);
 

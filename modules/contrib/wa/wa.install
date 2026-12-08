@@ -67,6 +67,13 @@ function wa_schema(): array {
         'not null' => TRUE,
         'description' => 'The AAGUID of the authenticator.',
       ],
+      'attestation_type' => [
+        'type' => 'varchar_ascii',
+        'length' => 16,
+        'not null' => TRUE,
+        'default' => 'none',
+        'description' => 'The attestation type verified at registration (none, self, basic, attca or anonca).',
+      ],
       'created' => [
         'type' => 'int',
         'not null' => TRUE,
@@ -242,4 +249,51 @@ function wa_update_10003(): string {
   }
 
   return implode(' ', $messages) ?: 'No changes needed.';
+}
+
+/**
+ * Add the attestation type column and the attestation settings.
+ */
+function wa_update_10004(): string {
+  $messages = [];
+
+  // Existing passkeys were registered without attestation, so they keep the
+  // column default of 'none'.
+  $schema = \Drupal::database()->schema();
+  if ($schema->tableExists('wa') && !$schema->fieldExists('wa', 'attestation_type')) {
+    $schema->addField('wa', 'attestation_type', [
+      'type' => 'varchar_ascii',
+      'length' => 16,
+      'not null' => TRUE,
+      'default' => 'none',
+      'description' => 'The attestation type verified at registration (none, self, basic, attca or anonca).',
+    ]);
+    $messages[] = 'Added the attestation_type column.';
+  }
+
+  $config = \Drupal::configFactory()->getEditable('wa.settings');
+  if ($config->get('attestation_policy') === NULL) {
+    $config->set('attestation_policy', 'none')->save();
+    $messages[] = 'Set the attestation policy to "none" (unchanged behaviour).';
+  }
+  if ($config->get('attestation_roots') === NULL) {
+    $config->set('attestation_roots', [])->save();
+    $messages[] = 'Added the empty list of trusted attestation root certificates.';
+  }
+
+  return $messages ? implode(' ', $messages) : 'Nothing to update.';
+}
+
+/**
+ * Add the "Allow any authenticator" setting, switched off on existing sites.
+ */
+function wa_update_10005(): string {
+  // Existing sites keep enforcing their allowed authenticators list. Only new
+  // installations start with every authenticator accepted.
+  $config = \Drupal::configFactory()->getEditable('wa.settings');
+  if ($config->get('allow_any_authenticator') !== NULL) {
+    return 'Nothing to update.';
+  }
+  $config->set('allow_any_authenticator', FALSE)->save();
+  return 'Kept the allowed authenticators list in force ("Allow any authenticator" is off).';
 }

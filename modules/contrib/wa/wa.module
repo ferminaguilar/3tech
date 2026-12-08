@@ -133,6 +133,14 @@ function wa_views_data(): array {
     'sort' => ['id' => 'standard'],
   ];
 
+  $data['wa']['attestation_type'] = [
+    'title' => t('Attestation type'),
+    'help' => t('The attestation verified at registration: "basic", "attca" or "anonca" prove the authenticator model; "none" and "self" do not.'),
+    'field' => ['id' => 'standard'],
+    'filter' => ['id' => 'string'],
+    'sort' => ['id' => 'standard'],
+  ];
+
   $data['wa']['provider_label'] = [
     'title' => t('Provider'),
     'help' => t('Human-friendly authenticator/provider label.'),

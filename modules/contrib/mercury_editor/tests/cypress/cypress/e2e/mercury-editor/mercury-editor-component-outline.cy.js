@@ -765,7 +765,12 @@ describe('Mercury Editor component outline e2e tests.', () => {
         .find('.me-component-outline__component-menu-toggle')
         .first()
         .click();
+      cy.getVisibleTreeItems().its('length').as('treeItemCount');
       cy.getMenuItems().contains('Duplicate').click();
+      // Wait for the duplicated component to appear in the outline.
+      cy.get('@treeItemCount').then((count) => {
+        cy.getVisibleTreeItems().should('have.length.greaterThan', count);
+      });
       cy.iframe('#me-preview')
         .find('[data-type="me_test_text"]')
         .filter(':contains("Text A - edited")')

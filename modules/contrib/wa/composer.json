@@ -7,6 +7,7 @@
     "require": {
         "php": ">=8.2",
         "drupal/core": "^10.5 || ^11.2",
+        "spomky-labs/pki-framework": "^1.6.2",
         "web-auth/webauthn-lib": "^5.3.15"
     }
 }

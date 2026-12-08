@@ -2,10 +2,23 @@
 
 namespace Drupal\wa\Service;
 
+use Cose\Algorithm\Manager;
+use Cose\Algorithm\Signature\ECDSA\ES256;
+use Cose\Algorithm\Signature\ECDSA\ES384;
+use Cose\Algorithm\Signature\ECDSA\ES512;
+use Cose\Algorithm\Signature\RSA\RS256;
+use Cose\Algorithm\Signature\RSA\RS384;
+use Cose\Algorithm\Signature\RSA\RS512;
+use Drupal\wa\Exception\AttestationRequiredException;
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use Webauthn\AttestationStatement\AndroidKeyAttestationStatementSupport;
+use Webauthn\AttestationStatement\AppleAttestationStatementSupport;
 use Webauthn\AttestationStatement\AttestationObjectLoader;
+use Webauthn\AttestationStatement\AttestationStatement;
 use Webauthn\AttestationStatement\AttestationStatementSupportManager;
 use Webauthn\AttestationStatement\NoneAttestationStatementSupport;
+use Webauthn\AttestationStatement\PackedAttestationStatementSupport;
+use Webauthn\AttestationStatement\TPMAttestationStatementSupport;
 use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\AuthenticatorAssertionResponseValidator;
 use Webauthn\AuthenticatorAttestationResponse;
@@ -15,6 +28,7 @@ use Webauthn\AuthenticatorSelectionCriteria;
 use Webauthn\CeremonyStep\CeremonyStepManagerFactory;
 use Webauthn\CollectedClientData;
 use Webauthn\CredentialRecord;
+use Webauthn\MetadataService\CertificateChain\CertificateChainValidator;
 use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\PublicKeyCredentialCreationOptions;
 use Webauthn\PublicKeyCredentialRequestOptions;
@@ -32,6 +46,33 @@ use Drupal\Core\Config\ConfigFactoryInterface;
  * Service for WebAuthn operations.
  */
 class WebAuthnService {
+
+  /**
+   * Attestation is not requested; the AAGUID is self-reported.
+   */
+  public const ATTESTATION_POLICY_NONE = 'none';
+
+  /**
+   * New passkeys must carry an attestation that chains to a trusted root.
+   */
+  public const ATTESTATION_POLICY_NEW = 'new';
+
+  /**
+   * As "new", and passkeys without verified attestation cannot sign in.
+   */
+  public const ATTESTATION_POLICY_ALL = 'all';
+
+  /**
+   * Attestation types backed by a certificate chain to a trusted root.
+   *
+   * "none" carries no attestation and "self" is signed with the credential's
+   * own key, so neither proves which authenticator model created the key.
+   */
+  protected const VERIFIED_ATTESTATION_TYPES = [
+    AttestationStatement::TYPE_BASIC,
+    AttestationStatement::TYPE_ATTCA,
+    AttestationStatement::TYPE_ANONCA,
+  ];
 
   /**
    * The request stack.
@@ -69,6 +110,20 @@ class WebAuthnService {
   protected $attestationObjectLoader;
 
   /**
+   * The trusted attestation roots, if attestation verification is available.
+   *
+   * @var \Drupal\wa\Service\AttestationRootRepository|null
+   */
+  protected $attestationRoots;
+
+  /**
+   * The certificate chain validator, if attestation verification is available.
+   *
+   * @var \Webauthn\MetadataService\CertificateChain\CertificateChainValidator|null
+   */
+  protected $chainValidator;
+
+  /**
    * Constructs a WebAuthnService object.
    *
    * @param \Symfony\Component\HttpFoundation\RequestStack $request_stack
@@ -77,17 +132,111 @@ class WebAuthnService {
    *   The config factory.
    * @param \Drupal\Component\Datetime\TimeInterface $time
    *   The time service.
+   * @param \Drupal\wa\Service\AttestationRootRepository|null $attestation_roots
+   *   The trusted attestation root certificates. Required to verify
+   *   attestations.
+   * @param \Webauthn\MetadataService\CertificateChain\CertificateChainValidator|null $chain_validator
+   *   The certificate chain validator. Required to verify attestations.
    */
-  public function __construct(RequestStack $request_stack, ConfigFactoryInterface $config_factory, TimeInterface $time) {
+  public function __construct(RequestStack $request_stack, ConfigFactoryInterface $config_factory, TimeInterface $time, ?AttestationRootRepository $attestation_roots = NULL, ?CertificateChainValidator $chain_validator = NULL) {
     $this->requestStack = $request_stack;
     $this->configFactory = $config_factory;
     $this->time = $time;
+    $this->attestationRoots = $attestation_roots;
+    $this->chainValidator = $chain_validator;
     $this->validatorFactory = $this->createValidatorFactory();
     // Create a reusable attestation object loader.
     $attestationStatementSupportManager = new AttestationStatementSupportManager([
       new NoneAttestationStatementSupport(),
     ]);
     $this->attestationObjectLoader = AttestationObjectLoader::create($attestationStatementSupportManager);
+  }
+
+  /**
+   * Returns the configured attestation policy.
+   *
+   * @return string
+   *   One of the ATTESTATION_POLICY_* constants. An unrecognised configuration
+   *   value is treated as the strictest policy rather than as no policy.
+   */
+  public function getAttestationPolicy(): string {
+    return self::normalizeAttestationPolicy($this->configFactory->get('wa.settings')->get('attestation_policy'));
+  }
+
+  /**
+   * Maps a stored attestation policy value to the policy that is enforced.
+   *
+   * @param mixed $policy
+   *   The stored value.
+   *
+   * @return string
+   *   One of the ATTESTATION_POLICY_* constants. A missing value means no
+   *   policy; any other unrecognised value means the strictest one.
+   */
+  public static function normalizeAttestationPolicy($policy): string {
+    if ($policy === NULL || $policy === '' || $policy === self::ATTESTATION_POLICY_NONE) {
+      return self::ATTESTATION_POLICY_NONE;
+    }
+    return $policy === self::ATTESTATION_POLICY_NEW ? self::ATTESTATION_POLICY_NEW : self::ATTESTATION_POLICY_ALL;
+  }
+
+  /**
+   * Whether new passkeys must carry a verified attestation.
+   */
+  public function isAttestationRequired(): bool {
+    return $this->getAttestationPolicy() !== self::ATTESTATION_POLICY_NONE;
+  }
+
+  /**
+   * Whether an attestation type proves the authenticator model.
+   *
+   * @param string $attestationType
+   *   The attestation type recorded for a credential.
+   */
+  public static function isVerifiedAttestationType(string $attestationType): bool {
+    return in_array($attestationType, self::VERIFIED_ATTESTATION_TYPES, TRUE);
+  }
+
+  /**
+   * Builds the attestation formats accepted when attestation is required.
+   *
+   * "fido-u2f" is left out on purpose: U2F authenticators have no AAGUID, so
+   * neither the allowed authenticators list nor the AAGUID limits of a root
+   * certificate can tell their models apart.
+   */
+  protected function createAttestationStatementSupportManager(): AttestationStatementSupportManager {
+    $algorithms = Manager::create()->add(
+      ES256::create(),
+      ES384::create(),
+      ES512::create(),
+      RS256::create(),
+      RS384::create(),
+      RS512::create(),
+    );
+    return new AttestationStatementSupportManager([
+      new NoneAttestationStatementSupport(),
+      PackedAttestationStatementSupport::create($algorithms),
+      TPMAttestationStatementSupport::create(new TimeServiceClock($this->time)),
+      AndroidKeyAttestationStatementSupport::create(),
+      AppleAttestationStatementSupport::create(),
+    ]);
+  }
+
+  /**
+   * Makes a ceremony check attestation certificate chains against the roots.
+   *
+   * @param \Webauthn\CeremonyStep\CeremonyStepManagerFactory $factory
+   *   The factory to configure.
+   *
+   * @throws \Exception
+   *   If the services needed for verification were not injected. Failing here
+   *   keeps a required attestation from being silently left unverified.
+   */
+  protected function enableChainVerification(CeremonyStepManagerFactory $factory): void {
+    if ($this->attestationRoots === NULL || $this->chainValidator === NULL) {
+      throw new \Exception('Attestation is required but attestation verification is not available.');
+    }
+    $factory->enableMetadataStatementSupport($this->attestationRoots, $this->attestationRoots, $this->chainValidator);
   }
 
   /**
@@ -160,6 +309,10 @@ class WebAuthnService {
    *
    * @return \Webauthn\CredentialRecord
    *   The validated credential record.
+   *
+   * @throws \Drupal\wa\Exception\AttestationRequiredException
+   *   If attestation is required and the authenticator did not provide one
+   *   that proves its model.
    */
   public function validateRegistration(array $content, PublicKeyCredentialCreationOptions $options, string $host): CredentialRecord {
     // Validate required fields exist.
@@ -190,8 +343,23 @@ class WebAuthnService {
     // we must re-encode it to Base64 to satisfy the loader.
     $attestationObjectEncoded = Base64UrlSafe::encodeUnpadded($attestationObjectRaw);
 
+    // NULL unless the site requires attestation, in which case this holds the
+    // attestation formats that will be verified.
+    $statementSupport = NULL;
+    if ($this->isAttestationRequired()) {
+      // The library skips the trust check unless attestation was requested,
+      // which would leave a certificate chain unverified.
+      if ($options->attestation !== PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_DIRECT) {
+        throw new \Exception('Attestation is required but was not requested for this registration.');
+      }
+      $statementSupport = $this->createAttestationStatementSupportManager();
+    }
+    $attestationObjectLoader = $statementSupport === NULL
+      ? $this->attestationObjectLoader
+      : AttestationObjectLoader::create($statementSupport);
+
     try {
-      $attestationObject = $this->attestationObjectLoader->load($attestationObjectEncoded);
+      $attestationObject = $attestationObjectLoader->load($attestationObjectEncoded);
     }
     catch (\Throwable $e) {
       throw new \Exception('Invalid attestationObject: ' . $e->getMessage());
@@ -204,15 +372,28 @@ class WebAuthnService {
     );
 
     // Validate using strict per-origin CheckAllowedOrigins (no subdomains).
-    $validator = AuthenticatorAttestationResponseValidator::create(
-      $this->createValidatorFactory($host)->creationCeremony()
-    );
+    $factory = $this->createValidatorFactory($host);
+    if ($statementSupport !== NULL) {
+      // Verify the attestation signature, then require its certificate chain
+      // to lead to a root the site trusts for the claimed AAGUID.
+      $factory->setAttestationStatementSupportManager($statementSupport);
+      $this->enableChainVerification($factory);
+    }
+    $validator = AuthenticatorAttestationResponseValidator::create($factory->creationCeremony());
 
-    return $validator->check(
+    $credentialRecord = $validator->check(
       $authenticatorAttestationResponse,
       $options,
       $host
     );
+
+    // "none" and self attestation pass the checks above without proving
+    // anything about the authenticator, so they are refused here.
+    if ($statementSupport !== NULL && !self::isVerifiedAttestationType($credentialRecord->attestationType)) {
+      throw new AttestationRequiredException(sprintf('The authenticator provided "%s" attestation, which does not prove its model.', $credentialRecord->attestationType));
+    }
+
+    return $credentialRecord;
   }
 
   /**
@@ -286,7 +467,9 @@ class WebAuthnService {
         PublicKeyCredentialParameters::createPk(-257),
       ],
       $authenticatorSelection,
-      PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_NONE,
+      $this->isAttestationRequired()
+        ? PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_DIRECT
+        : PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_NONE,
       [],
       60000
     );
@@ -464,7 +647,9 @@ class WebAuthnService {
         ['type' => 'public-key', 'alg' => -257],
       ],
       'timeout' => 60000,
-      'attestation' => 'none',
+      // "direct" asks the browser to pass the authenticator's attestation
+      // through unchanged so it can be verified on registration.
+      'attestation' => $this->isAttestationRequired() ? 'direct' : 'none',
       'authenticatorSelection' => [
         'residentKey' => $residentKey,
         // Per WebAuthn Level 2/3 §5.4.4, requireResidentKey MUST be true if

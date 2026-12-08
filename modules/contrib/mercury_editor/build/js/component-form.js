@@ -2,6 +2,15 @@
   'use strict';
 
   ((Drupal, once) => {
+    document.addEventListener('dialog:beforeclose', (event) => {
+      const uuid = event.target.querySelector(
+        '.layout-paragraphs-component-form [name="uuid"]',
+      )?.value;
+      if (uuid) {
+        Drupal.mercuryEditorBus.post('preview:unselectComponent', { uuid });
+      }
+    });
+
     /**
      * Attaches the behavior to the edit screen.
      */

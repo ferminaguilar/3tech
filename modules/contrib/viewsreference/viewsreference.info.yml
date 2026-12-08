@@ -1,13 +1,14 @@
 name: 'Views Reference Field'
 description: 'Defines the viewsreference field type to embed views in an entity reference field.'
-core_version_requirement: ^10 || ^11 || ^12
+core_version_requirement: ^10.3 || ^11.2 || ^12
 package: Views
 type: module
 
 test_dependencies:
+  - hal:hal
   - views_ajax_history:views_ajax_history
 
-# Information added by Drupal.org packaging script on 2026-08-20
-version: '8.x-2.0-beta14'
+# Information added by Drupal.org packaging script on 2026-12-07
+version: '8.x-2.0-beta16'
 project: 'viewsreference'
-datestamp: 1787221815
+datestamp: 1796663833

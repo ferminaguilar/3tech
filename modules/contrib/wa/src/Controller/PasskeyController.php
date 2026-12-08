@@ -13,6 +13,7 @@ use Drupal\Core\Password\PasswordInterface;
 use Drupal\Core\Url;
 use Drupal\user\RoleInterface;
 use Drupal\user\UserInterface;
+use Drupal\wa\Exception\AttestationRequiredException;
 use Drupal\wa\Service\LoginPolicyEvaluator;
 use Drupal\wa\Service\PasskeyLabeler;
 use Drupal\wa\Service\PasskeyTicketService;
@@ -367,14 +368,26 @@ class PasskeyController extends ControllerBase {
 
     $rows = [];
     $query = $this->database->select('wa', 'c')
-      ->fields('c', ['credential_id', 'created', 'last_used', 'aaguid', 'transports'])
+      ->fields('c', ['credential_id', 'created', 'last_used', 'aaguid', 'transports', 'attestation_type'])
       ->condition('uid', $user->id())
       ->execute();
 
+    $hasUsablePasskeys = FALSE;
     foreach ($query as $record) {
       $credentialIdEncoded = base64_encode($record->credential_id);
+      $label = $this->passkeyLabeler->getKeyTypeFromRecord($record);
+      // Tell the owner why a passkey no longer signs in.
+      if (!$this->passkeyLabeler->isAaguidAllowed((string) $record->aaguid)) {
+        $label = $this->t('@label (blocked: this authenticator is not allowed)', ['@label' => $label]);
+      }
+      elseif (!$this->isCredentialUsable((string) $record->aaguid, (string) $record->attestation_type)) {
+        $label = $this->t('@label (blocked: registered without verified attestation)', ['@label' => $label]);
+      }
+      else {
+        $hasUsablePasskeys = TRUE;
+      }
       $rows[] = [
-        $this->passkeyLabeler->getKeyTypeFromRecord($record),
+        $label,
         date('Y-m-d H:i', $record->created),
         date('Y-m-d H:i', $record->last_used),
         [
@@ -405,7 +418,9 @@ class PasskeyController extends ControllerBase {
     $reauthSection = NULL;
     if ($canRegister) {
       $hasPassword = is_string($user->getPassword()) && $user->getPassword() !== '';
-      $hasExistingPasskeys = !empty($rows);
+      // A blocked passkey cannot confirm its owner's identity, so it neither
+      // offers passkey confirmation nor withholds the email fallback.
+      $hasExistingPasskeys = $hasUsablePasskeys;
 
       $reauthSection = [
         '#type' => 'container',
@@ -437,7 +452,7 @@ class PasskeyController extends ControllerBase {
         ];
       }
 
-      // SSO-only accounts with neither a local password nor an existing
+      // SSO-only accounts with neither a local password nor a usable
       // passkey can confirm their identity via a one-time email code.
       $hasEmail = is_string($user->getEmail()) && $user->getEmail() !== '';
       if (!$hasPassword && !$hasExistingPasskeys && $hasEmail) {
@@ -507,6 +522,8 @@ class PasskeyController extends ControllerBase {
    * Accepts either the user's current password (`method: "password"`) or a
    * fresh WebAuthn assertion from an existing passkey with user verification
    * required (`method: "passkey_options"` followed by `method: "passkey"`).
+   * Only a passkey that could also sign in is accepted: one that the allowed
+   * authenticators list or the attestation policy blocks is refused here too.
    *
    * @param \Symfony\Component\HttpFoundation\Request $request
    *   The request containing the re-authentication payload.
@@ -569,7 +586,7 @@ class PasskeyController extends ControllerBase {
     }
 
     if ($method === 'passkey_options') {
-      $credentials = $this->loadUserCredentials((int) $user->id());
+      $credentials = $this->loadUsableUserCredentials((int) $user->id());
 
       if (empty($credentials)) {
         return $this->ticketService->logAndReturnError('No existing passkeys available for verification.', 'No existing passkeys for passkey re-authentication for user @uid', ['@uid' => $user->id()], 400, LogLevel::WARNING);
@@ -626,7 +643,15 @@ class PasskeyController extends ControllerBase {
         $credentialHash = hash('sha256', $decodedCredentialId);
 
         $record = $this->database->select('wa', 'c')
-          ->fields('c', ['credential_id', 'public_key', 'user_handle', 'sign_counter', 'transports', 'aaguid'])
+          ->fields('c', [
+            'credential_id',
+            'public_key',
+            'user_handle',
+            'sign_counter',
+            'transports',
+            'aaguid',
+            'attestation_type',
+          ])
           ->condition('credential_hash', $credentialHash)
           ->condition('uid', $user->id())
           ->execute()
@@ -634,6 +659,12 @@ class PasskeyController extends ControllerBase {
 
         if (!$record || !hash_equals((string) $record['credential_id'], $decodedCredentialId)) {
           throw new \Exception('Existing passkey not found for current user.');
+        }
+
+        // A passkey that site policy no longer lets sign in must not vouch
+        // for its owner when another passkey is added either.
+        if (!$this->isCredentialUsable((string) $record['aaguid'], (string) ($record['attestation_type'] ?? ''))) {
+          throw new \Exception('Existing passkey is blocked by the allowed authenticators list or the attestation policy.');
         }
 
         $validatedSource = NULL;
@@ -686,10 +717,11 @@ class PasskeyController extends ControllerBase {
     }
 
     // Email verification fallback for SSO-only accounts with neither a local
-    // password nor an existing passkey.
+    // password nor a usable passkey. Blocked passkeys do not count: their
+    // owner has no other way left to confirm who they are.
     if ($method === 'email_send') {
       $hasPassword = is_string($user->getPassword()) && $user->getPassword() !== '';
-      $hasExistingPasskeys = !empty($this->loadUserCredentials((int) $user->id()));
+      $hasExistingPasskeys = !empty($this->loadUsableUserCredentials((int) $user->id()));
       if ($hasPassword || $hasExistingPasskeys) {
         return $this->ticketService->logAndReturnError('Please confirm with your password or existing passkey.', 'Email re-auth requested by account with password or passkey (uid @uid)', ['@uid' => $user->id()], 400, LogLevel::WARNING);
       }
@@ -845,6 +877,58 @@ class PasskeyController extends ControllerBase {
   }
 
   /**
+   * Loads the stored credentials of a user that site policy still accepts.
+   *
+   * @param int $uid
+   *   The user ID.
+   *
+   * @return array<int, array{credential_id: string, transports: string|null}>
+   *   The credentials from loadUserCredentials() that could sign in.
+   */
+  protected function loadUsableUserCredentials(int $uid): array {
+    $statement = $this->database->select('wa', 'c')
+      ->fields('c', ['credential_id', 'transports', 'aaguid', 'attestation_type'])
+      ->condition('uid', $uid)
+      ->execute();
+
+    $credentials = [];
+    while ($row = $statement->fetchAssoc()) {
+      if (!$this->isCredentialUsable((string) $row['aaguid'], (string) $row['attestation_type'])) {
+        continue;
+      }
+      $credentials[] = [
+        'credential_id' => (string) $row['credential_id'],
+        'transports' => is_string($row['transports']) ? $row['transports'] : NULL,
+      ];
+    }
+
+    return $credentials;
+  }
+
+  /**
+   * Checks whether site policy lets a stored passkey prove who its owner is.
+   *
+   * The rules are those applied when signing in: the authenticator must be
+   * allowed, and when attestation is required for all passkeys, the passkey
+   * must have been registered with a verified attestation.
+   *
+   * @param string $aaguid
+   *   The AAGUID stored with the passkey.
+   * @param string $attestationType
+   *   The attestation type stored with the passkey.
+   *
+   * @return bool
+   *   TRUE if the passkey may be used to sign in or to confirm an identity.
+   */
+  protected function isCredentialUsable(string $aaguid, string $attestationType): bool {
+    if (!$this->passkeyLabeler->isAaguidAllowed(strtolower($aaguid))) {
+      return FALSE;
+    }
+    return $this->webAuthnService->getAttestationPolicy() !== WebAuthnService::ATTESTATION_POLICY_ALL
+      || WebAuthnService::isVerifiedAttestationType($attestationType);
+  }
+
+  /**
    * Persists a newly registered credential.
    *
    * @param \Symfony\Component\HttpFoundation\Request $request
@@ -954,6 +1038,7 @@ class PasskeyController extends ControllerBase {
           'sign_counter' => $publicKeyCredentialSource->counter,
           'transports' => json_encode($publicKeyCredentialSource->transports),
           'aaguid' => $publicKeyCredentialSource->aaguid->toRfc4122(),
+          'attestation_type' => $publicKeyCredentialSource->attestationType,
           'created' => $timestamp,
           'last_used' => $timestamp,
         ])
@@ -997,6 +1082,15 @@ class PasskeyController extends ControllerBase {
       }
 
       return new JsonResponse(['status' => 'ok']);
+    }
+    catch (AttestationRequiredException $e) {
+      $this->flood->register($floodName, $window, $ipIdentifier);
+      $this->flood->register($floodName, $window, $userIdentifier);
+
+      return $this->ticketService->logAndReturnError('This authenticator cannot prove its make and model, which this site requires. Use a security key or device that supports attestation.', 'Passkey registration refused for user @uid: @message', [
+        '@uid' => $this->currentUser()->id(),
+        '@message' => $e->getMessage(),
+      ], 403, LogLevel::WARNING);
     }
     catch (\Throwable $e) {
       $this->flood->register($floodName, $window, $ipIdentifier);
@@ -1239,7 +1333,16 @@ class PasskeyController extends ControllerBase {
 
       // Find user by portable SHA-256 credential hash.
       $query = $this->database->select('wa', 'c')
-        ->fields('c', ['uid', 'credential_id', 'public_key', 'user_handle', 'sign_counter', 'transports', 'aaguid'])
+        ->fields('c', [
+          'uid',
+          'credential_id',
+          'public_key',
+          'user_handle',
+          'sign_counter',
+          'transports',
+          'aaguid',
+          'attestation_type',
+        ])
         ->condition('credential_hash', $credentialHash);
 
       // If the client provided the user handle (user ID), use it
@@ -1301,6 +1404,13 @@ class PasskeyController extends ControllerBase {
 
       if (!$this->passkeyLabeler->isAaguidAllowed(strtolower((string) $result['aaguid']))) {
         throw new \Exception('This authenticator is not allowed for passkey login. AAGUID: ' . $result['aaguid']);
+      }
+
+      // Without a verified attestation the stored AAGUID is only what the
+      // client claimed at registration, so the check above proves nothing.
+      if ($this->webAuthnService->getAttestationPolicy() === WebAuthnService::ATTESTATION_POLICY_ALL
+        && !WebAuthnService::isVerifiedAttestationType((string) ($result['attestation_type'] ?? ''))) {
+        throw new \Exception('This passkey was registered without verified attestation, which is required for login.');
       }
 
       // Validate assertion via WebAuthn service with strict origin matching.

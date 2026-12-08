@@ -1,0 +1,40 @@
+<?php
+
+/**
+ * @file
+ * Mercury Editor Autosave Test module.
+ */
+
+use Drupal\Core\Ajax\AjaxResponse;
+use Drupal\Core\Form\FormStateInterface;
+
+/**
+ * Implements hook_form_FORM_ID_alter() for layout_paragraphs_component_form.
+ *
+ * Adds a button to the me_test_card form that changes no input value, like
+ * the buttons of widgets that only alter form state (such as an inline entity
+ * form's Remove button).
+ */
+function mercury_editor_autosave_test_form_layout_paragraphs_component_form_alter(array &$form, FormStateInterface $form_state) {
+  $form_object = $form_state->getFormObject();
+  if (!method_exists($form_object, 'getParagraph') || $form_object->getParagraph()->bundle() !== 'me_test_card') {
+    return;
+  }
+  $form['me_test_state_button'] = [
+    '#type' => 'button',
+    '#value' => t('Change state only'),
+    '#name' => 'me_test_state_button',
+    '#limit_validation_errors' => [],
+    '#ajax' => [
+      'callback' => 'mercury_editor_autosave_test_state_button',
+      'progress' => 'none',
+    ],
+  ];
+}
+
+/**
+ * Ajax callback for the button that changes no input value.
+ */
+function mercury_editor_autosave_test_state_button(array &$form, FormStateInterface $form_state) {
+  return new AjaxResponse();
+}

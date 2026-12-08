@@ -4,6 +4,7 @@ namespace Drupal\mercury_editor\Controller;
 
 use Drupal\Core\Url;
 use Drupal\Core\Controller\FormController;
+use Drupal\Core\Entity\HtmlEntityFormController;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -14,8 +15,13 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 
 /**
  * Wrapping controller for ME entity forms that serve as the main page body.
+ *
+ * It decorates the "controller.entity_form" service, so it extends the class
+ * of that service: code that asks for
+ * \Drupal\Core\Entity\HtmlEntityFormController, by type hint or by
+ * autowiring, gets this decorator and must be able to accept it.
  */
-class MercuryEditorHtmlEntityFormController extends FormController {
+class MercuryEditorHtmlEntityFormController extends HtmlEntityFormController {
 
   /**
    * The entity form controller being decorated.

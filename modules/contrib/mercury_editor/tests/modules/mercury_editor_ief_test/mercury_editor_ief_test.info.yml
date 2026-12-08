@@ -1,0 +1,14 @@
+name: Mercury Editor IEF Test
+type: module
+description: 'Fixtures for Inline Entity Form component auto-update tests.'
+package: Testing
+core_version_requirement: ^10 || ^11
+dependencies:
+  - mercury_editor:mercury_editor_setup_test
+  - inline_entity_form:inline_entity_form
+  - drupal:taxonomy
+
+# Information added by Drupal.org packaging script on 2026-12-07
+version: '3.1.2'
+project: 'mercury_editor'
+datestamp: 1796683328

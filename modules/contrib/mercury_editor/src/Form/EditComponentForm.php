@@ -11,6 +11,7 @@ use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Layout\LayoutPluginManagerInterface;
 use Drupal\Core\Render\RendererInterface;
+use Drupal\inline_entity_form\WidgetSubmit;
 use Drupal\layout_paragraphs\Ajax\LayoutParagraphsEventCommand;
 use Drupal\layout_paragraphs\Form\EditComponentForm as LayoutParagraphsEditComponentForm;
 use Drupal\layout_paragraphs\LayoutParagraphsLayout;
@@ -85,7 +86,37 @@ class EditComponentForm extends LayoutParagraphsEditComponentForm {
     ];
     $form['#attributes']['class'][] = 'me-form';
     if ($this->isAutosaveEnabled()) {
-      $form['actions']['submit']['#attributes']['class'][] = 'me-autosave-btn';
+      // A dedicated button for the auto update, as on the entity form.
+      // Inline Entity Form flags the Save button to submit every open inline
+      // sub-form ("Add new", "Add existing"). An auto update must only extract
+      // the widgets' current values (#ief_submit_trigger); otherwise the entity
+      // an editor is still adding is added behind their back and their own
+      // "Add" button then fails with "has already been added". Weighted after
+      // Save so implicit submission (Enter in a text field) still saves.
+      $submit = ['::submitForm'];
+      // Entities the editor has already added to an inline widget's list are
+      // saved, as they were when Save was the auto-update button. Until an
+      // entity is saved it has no ID, so a component that renders it by
+      // reference cannot show it in the preview, and a copy of it that is
+      // still unsaved in the cached form can be inserted a second time.
+      if ($form_state->get('inline_entity_form') !== NULL) {
+        array_unshift($submit, [WidgetSubmit::class, 'doSubmit']);
+      }
+      $form['actions']['autosave'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Save progress'),
+        '#weight' => 101,
+        '#submit' => $submit,
+        '#ajax' => [
+          'callback' => '::ajaxSubmit',
+          'progress' => 'none',
+        ],
+        '#attributes' => [
+          'class' => ['me-autosave-btn', 'visually-hidden'],
+          'data-disable-refocus' => 'true',
+        ],
+        '#ief_submit_trigger' => TRUE,
+      ];
       // @todo Decide which one to use.
       $form['#attributes']['class'][] = 'me-autosave-form';
       $form['#attributes']['class'][] = 'me-autosave';

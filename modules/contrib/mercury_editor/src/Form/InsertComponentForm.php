@@ -3,6 +3,7 @@
 namespace Drupal\mercury_editor\Form;
 
 use Drupal\Core\Ajax\AjaxResponse;
+use Drupal\Core\Ajax\SettingsCommand;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\paragraphs\ParagraphsTypeInterface;
 use Drupal\Core\Entity\EntityRepositoryInterface;
@@ -108,6 +109,11 @@ class InsertComponentForm extends LayoutParagraphsInsertComponentForm {
     $this->ajaxCloseForm($response);
     $uuid = $this->paragraph->uuid();
     $source_uuid = $this->siblingUuid ?: ($this->parentUuid ?: $uuid);
+    $this->iFrameAjaxResponseWrapper->addCommand(new SettingsCommand([
+      'mercuryEditor' => [
+        'activeComponentUuid' => $uuid,
+      ],
+    ], TRUE));
     $preview_command = $this->previewRendererService->ajaxRenderComponent(
       $this->originalLayoutParagraphsLayout,
       $this->layoutParagraphsLayout,

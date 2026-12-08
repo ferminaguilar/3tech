@@ -11,4 +11,21 @@ use Drupal\user\EntityOwnerInterface;
  */
 interface MeTemplateInterface extends ContentEntityInterface, EntityOwnerInterface, EntityChangedInterface {
 
+  /**
+   * Returns the template's categories.
+   *
+   * @return string[]
+   *   An array of category strings.
+   */
+  public function getCategories(): array;
+
+  /**
+   * Returns the template's context strings.
+   *
+   * @return string[]
+   *   An array of context strings in "entity_type:bundle" or
+   *   "entity_type:bundle:field_name" format.
+   */
+  public function getContexts(): array;
+
 }

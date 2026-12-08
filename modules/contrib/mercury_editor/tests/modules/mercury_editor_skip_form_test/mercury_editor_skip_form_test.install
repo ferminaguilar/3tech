@@ -1,0 +1,104 @@
+<?php
+
+/**
+ * @file
+ * Install hooks for Mercury Editor Skip Form Test module.
+ */
+
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\paragraphs\Entity\ParagraphsType;
+
+/**
+ * Implements hook_install().
+ *
+ * Creates a paragraph type with a required radio buttons field that has a
+ * default value, allows it in the test content type, and adds it to the list
+ * of paragraph types that skip the create form.
+ */
+function mercury_editor_skip_form_test_install() {
+  if (!ParagraphsType::load('me_test_skip_options')) {
+    ParagraphsType::create([
+      'id' => 'me_test_skip_options',
+      'label' => 'Skip form options',
+    ])->save();
+  }
+
+  $field_storage = FieldStorageConfig::loadByName('paragraph', 'field_me_test_choice');
+  if (!$field_storage) {
+    $field_storage = FieldStorageConfig::create([
+      'field_name' => 'field_me_test_choice',
+      'entity_type' => 'paragraph',
+      'type' => 'list_string',
+      'cardinality' => 1,
+      'settings' => [
+        'allowed_values' => [
+          'first' => 'First choice',
+          'second' => 'Second choice',
+        ],
+      ],
+    ]);
+    $field_storage->save();
+  }
+  if (!FieldConfig::loadByName('paragraph', 'me_test_skip_options', 'field_me_test_choice')) {
+    FieldConfig::create([
+      'field_storage' => $field_storage,
+      'bundle' => 'me_test_skip_options',
+      'label' => 'Choice',
+      'required' => TRUE,
+      'default_value' => [['value' => 'second']],
+    ])->save();
+  }
+
+  $display_repository = \Drupal::service('entity_display.repository');
+  $display_repository->getFormDisplay('paragraph', 'me_test_skip_options')
+    ->setComponent('field_me_test_choice', ['type' => 'options_buttons'])
+    ->save();
+  $display_repository->getViewDisplay('paragraph', 'me_test_skip_options')
+    ->setComponent('field_me_test_choice', ['type' => 'list_default', 'label' => 'hidden'])
+    ->save();
+
+  $field_config = FieldConfig::loadByName('node', 'me_test_ct', 'field_me_test_content');
+  if ($field_config) {
+    $handler_settings = $field_config->getSetting('handler_settings') ?? [];
+    $drag_drop = $handler_settings['target_bundles_drag_drop'] ?? [];
+    $weights = array_map(static fn ($item) => $item['weight'] ?? 0, $drag_drop);
+    $drag_drop['me_test_skip_options'] = [
+      'weight' => $weights ? max($weights) + 1 : 0,
+      'enabled' => TRUE,
+    ];
+    $handler_settings['target_bundles_drag_drop'] = $drag_drop;
+    $field_config->setSetting('handler_settings', $handler_settings);
+    $field_config->save();
+  }
+
+  $config = \Drupal::configFactory()->getEditable('mercury_editor.settings');
+  $skip = $config->get('skip_create_form') ?? [];
+  $skip['me_test_skip_options'] = 'me_test_skip_options';
+  $config->set('skip_create_form', $skip)->save();
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function mercury_editor_skip_form_test_uninstall() {
+  $config = \Drupal::configFactory()->getEditable('mercury_editor.settings');
+  $skip = $config->get('skip_create_form') ?? [];
+  unset($skip['me_test_skip_options']);
+  $config->set('skip_create_form', $skip)->save();
+
+  $field_config = FieldConfig::loadByName('node', 'me_test_ct', 'field_me_test_content');
+  if ($field_config) {
+    $handler_settings = $field_config->getSetting('handler_settings') ?? [];
+    unset($handler_settings['target_bundles_drag_drop']['me_test_skip_options']);
+    $field_config->setSetting('handler_settings', $handler_settings);
+    $field_config->save();
+  }
+
+  if ($paragraphs_type = ParagraphsType::load('me_test_skip_options')) {
+    $paragraphs_type->delete();
+  }
+  if ($field_storage = FieldStorageConfig::loadByName('paragraph', 'field_me_test_choice')) {
+    $field_storage->delete();
+  }
+}

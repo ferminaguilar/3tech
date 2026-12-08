@@ -58,7 +58,7 @@ class MercuryEditorParamConverter implements ParamConverterInterface {
       if (!method_exists($definition->getOriginalClass(), 'hasField')) {
         continue;
       }
-      $field_definitions = $this->entityFieldManager->getFieldDefinitions($entity_type, $entity_type);
+      $field_definitions = $this->entityFieldManager->getBaseFieldDefinitions($entity_type);
       if (isset($field_definitions['uuid'])) {
         if ($entity = $this->entityRepository->loadEntityByUuid($entity_type, $uuid)) {
           $this->tempstore->set($entity);

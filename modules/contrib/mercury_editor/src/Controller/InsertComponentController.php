@@ -3,6 +3,9 @@
 namespace Drupal\mercury_editor\Controller;
 
 use Drupal\Core\Form\FormState;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Render\Element;
+use Drupal\Core\Utility\CallableResolver;
 use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Ajax\OpenDialogCommand;
 use Drupal\Core\Ajax\CloseDialogCommand;
@@ -37,12 +40,15 @@ class InsertComponentController extends ComponentFormController {
    *   The IFrame Ajax response wrapper service.
    * @param \Drupal\mercury_editor\MercuryEditorPreviewService $previewRendererService
    *   The Mercury Editor preview service.
+   * @param \Drupal\Core\Utility\CallableResolver $callableResolver
+   *   The callable resolver.
    */
   public function __construct(
     protected LayoutParagraphsLayoutTempstoreRepository $tempstore,
     protected DialogService $mercuryEditorDialog,
     protected IFrameAjaxResponseWrapper $iframeAjaxResponseWrapper,
     protected MercuryEditorPreviewService $previewRendererService,
+    protected CallableResolver $callableResolver,
   ) {
 
   }
@@ -55,7 +61,8 @@ class InsertComponentController extends ComponentFormController {
       $container->get('layout_paragraphs.tempstore_repository'),
       $container->get('mercury_editor.dialog'),
       $container->get('mercury_editor.iframe_ajax_response_wrapper'),
-      $container->get('mercury_editor.preview')
+      $container->get('mercury_editor.preview'),
+      $container->get('callable_resolver')
     );
   }
 
@@ -107,6 +114,7 @@ class InsertComponentController extends ComponentFormController {
       /** @var \Drupal\mercury_editor\Form\InsertComponentForm */
       $form_object = $form_state->getFormObject();
       $form_state->setUserInput([]);
+      $this->executeElementValidators($form, $form_state, $form);
       $form_object->validateForm($form, $form_state);
       // @todo Do we need call $form_object->submitForm($form, $form_state)?
       $paragraph = $form_object->buildParagraphComponent($form, $form_state);
@@ -151,6 +159,36 @@ class InsertComponentController extends ComponentFormController {
       return $response;
     }
     return $this->insertForm($request, $layout_paragraphs_layout, $paragraph_type->id());
+  }
+
+  /**
+   * Runs the #element_validate callbacks of a form that was never submitted.
+   *
+   * The insert form is validated without going through the form validator, so
+   * widgets that normalize their raw values in an element validator (such as
+   * the options widgets, which turn a scalar into an array) would otherwise
+   * hand unnormalized values to WidgetBase::massageFormValues().
+   *
+   * @param array $elements
+   *   The form element to process, along with its children.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   * @param array $complete_form
+   *   The complete form array.
+   *
+   * @see \Drupal\Core\Form\FormValidator::doValidateForm()
+   */
+  protected function executeElementValidators(array &$elements, FormStateInterface $form_state, array &$complete_form): void {
+    foreach (Element::children($elements, TRUE) as $key) {
+      $this->executeElementValidators($elements[$key], $form_state, $complete_form);
+    }
+    if (empty($elements['#validated']) && isset($elements['#element_validate'])) {
+      foreach ($elements['#element_validate'] as $callback) {
+        $callable = $this->callableResolver->getCallableFromDefinition($form_state->prepareCallback($callback));
+        $callable($elements, $form_state, $complete_form);
+      }
+      $elements['#validated'] = TRUE;
+    }
   }
 
   /**

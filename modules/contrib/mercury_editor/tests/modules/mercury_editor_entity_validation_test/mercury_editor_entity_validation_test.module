@@ -1,0 +1,35 @@
+<?php
+
+/**
+ * @file
+ * Mercury Editor Entity Validation Test module.
+ */
+
+use Drupal\Core\Form\FormStateInterface;
+
+/**
+ * Implements hook_form_FORM_ID_alter() for node_me_test_ct_mercury_editor_form.
+ */
+function mercury_editor_entity_validation_test_form_node_me_test_ct_mercury_editor_form_alter(&$form) {
+  $form['#validate'][] = 'mercury_editor_entity_validation_test_validate';
+}
+
+/**
+ * Form validation handler.
+ *
+ * The result depends on the components of the node, not on a field of the
+ * entity form. Fixing a component does not validate the entity form again.
+ */
+function mercury_editor_entity_validation_test_validate(array &$form, FormStateInterface $form_state) {
+  /** @var \Drupal\node\NodeInterface $node */
+  $node = $form_state->getFormObject()->buildEntity($form, $form_state);
+  foreach ($node->get('field_me_test_content')->referencedEntities() as $paragraph) {
+    if ($paragraph->hasField('field_me_test_text') && str_contains((string) $paragraph->get('field_me_test_text')->value, 'Placeholder')) {
+      $form_state->setErrorByName('title', t('A component still contains placeholder text.'));
+      // Mercury Editor lists the errors in its own validation handler, which
+      // may have run already.
+      $form['error_messages']['#form_errors'] = $form_state->getErrors();
+      return;
+    }
+  }
+}

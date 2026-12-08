@@ -14,19 +14,31 @@
         const { commands, status } = data;
         const ajaxObj = Drupal.ajax({ url: '' });
         const ajaxCommands = new Drupal.AjaxCommands();
-        Object.keys(commands || {}).reduce((executionQueue, key) => {
-          return (
-            executionQueue
-              .then(() => {
-                const { command } = commands[key];
-                if (command && ajaxCommands[command]) {
-                  return ajaxCommands[command](ajaxObj, commands[key], status);
-                }
-              })
-              // eslint-disable-next-line no-console
-              .catch(console.error)
-          );
-        }, Promise.resolve());
+        const activeUuid = document
+          .querySelector('[data-active="true"]')
+          ?.getAttribute('data-uuid');
+        Object.keys(commands || {})
+          .reduce((executionQueue, key) => {
+            return (
+              executionQueue
+                .then(() => {
+                  const { command } = commands[key];
+                  if (command && ajaxCommands[command]) {
+                    return ajaxCommands[command](ajaxObj, commands[key], status);
+                  }
+                })
+                // eslint-disable-next-line no-console
+                .catch(console.error)
+            );
+          }, Promise.resolve())
+          .then(() => {
+            // Commands that replace the whole preview, such as the update that
+            // follows an autosave of the entity form, drop the active component.
+            // Restore it unless a command selected another one.
+            if (activeUuid && !document.querySelector('[data-active="true"]')) {
+              previewScreenEventHandlers.selectComponent({ uuid: activeUuid });
+            }
+          });
       },
       /**
        * Selects a component in the preview.
@@ -68,6 +80,10 @@
       unselectComponent(data) {
         const { uuid, originalEvent } = data;
         const component = document.querySelector(`[data-uuid="${uuid}"]`);
+        // An insertion form can close before its component is in the preview.
+        if (!component || component.getAttribute('data-active') !== 'true') {
+          return;
+        }
         const layoutId = component
           ?.closest('[data-layout-id]')
           ?.getAttribute('data-layout-id');

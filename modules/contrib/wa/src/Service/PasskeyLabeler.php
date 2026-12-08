@@ -171,6 +171,7 @@ class PasskeyLabeler {
         $providers['custom_' . preg_replace('/[^a-z0-9]+/', '_', $aaguidKey)] = [
           'aaguids' => [$aaguidKey],
           'label' => (string) $label,
+          'custom' => TRUE,
         ];
       }
     }
@@ -187,6 +188,30 @@ class PasskeyLabeler {
   public function getProviderOptions(): array {
     $options = [];
     foreach ($this->providers as $provider) {
+      foreach ($provider['aaguids'] as $aaguid) {
+        $options[$aaguid] = (string) $provider['label'];
+      }
+    }
+    ksort($options);
+    return $options;
+  }
+
+  /**
+   * Returns the options for the authenticators this module ships with.
+   *
+   * Unlike getProviderOptions(), site-defined entries from
+   * custom_aaguid_labels are left out, including a custom label given to a
+   * built-in AAGUID.
+   *
+   * @return array<string, string>
+   *   Map of aaguid => label.
+   */
+  public function getBuiltInProviderOptions(): array {
+    $options = [];
+    foreach ($this->providers as $provider) {
+      if (!empty($provider['custom'])) {
+        continue;
+      }
       foreach ($provider['aaguids'] as $aaguid) {
         $options[$aaguid] = (string) $provider['label'];
       }
@@ -220,15 +245,31 @@ class PasskeyLabeler {
   }
 
   /**
+   * Checks whether the site accepts every authenticator.
+   *
+   * @return bool
+   *   TRUE if the allowed AAGUID list is not applied. Anything other than a
+   *   stored boolean TRUE, including a missing setting, keeps the list in
+   *   force.
+   */
+  public function isAnyAuthenticatorAllowed(): bool {
+    return $this->configFactory->get('wa.settings')->get('allow_any_authenticator') === TRUE;
+  }
+
+  /**
    * Checks whether a given AAGUID is allowed.
    *
    * @param string $aaguid
    *   The AAGUID to check.
    *
    * @return bool
-   *   TRUE if allowed, FALSE otherwise.
+   *   TRUE if allowed, FALSE otherwise. Every AAGUID is allowed when the site
+   *   accepts any authenticator.
    */
   public function isAaguidAllowed(string $aaguid): bool {
+    if ($this->isAnyAuthenticatorAllowed()) {
+      return TRUE;
+    }
     return in_array(strtolower($aaguid), $this->getAllowedAaguids(), TRUE);
   }
 

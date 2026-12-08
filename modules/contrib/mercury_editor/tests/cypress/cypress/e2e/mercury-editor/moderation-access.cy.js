@@ -33,6 +33,19 @@ const expectProgress = () => {
   });
 };
 
+// Typing can straddle the 500ms autosave poll, so the first progress request
+// may carry only part of the text. Wait until the preview shows the complete
+// text, which means the follow-up request was answered, and then until no
+// request is running, so the next action cannot overlap an autosave.
+const expectAutosaved = (text) => {
+  // cy.iframe() resolves the body once, so a preview that is replaced during an
+  // update would leave the assertion retrying against a detached document.
+  cy.get('#me-preview').should(($iframe) => {
+    expect($iframe[0].contentDocument.body.textContent).to.contain(text);
+  });
+  cy.get('#me-ajax-status').should('have.text', '');
+};
+
 const expectSavedTitle = (id, title, pending = false) => {
   cy.request(`/node/${id}${pending ? '/latest' : ''}`).its('body').should('contain', title);
 };
@@ -99,8 +112,8 @@ describe('Moderation access after saving', () => {
         expectProgress();
         cy.get('[name="title[0][value]"]').type('{end} after autosave');
         expectProgress();
+        expectAutosaved(editedTitle);
         expectSavedTitle(id, title, pending);
-        cy.iframe('#me-preview').should('contain', editedTitle);
         cy.get('.me-entity-form').should('have.class', 'unsaved-changes');
         cy.get('[name="title[0][value]"]').should('have.value', editedTitle)
           .then(($title) => expect($title[0].validity.valid, 'required title').to.be.true);
@@ -154,6 +167,7 @@ describe('Moderation access after saving', () => {
       cy.meStateReady();
       cy.get('[name="title[0][value]"]').type('{end} saved');
       expectProgress();
+      expectAutosaved('Editable revision saved');
       cy.meSavePage();
       cy.get('[name="title[0][value]"]').should('have.value', 'Editable revision saved');
       cy.get('.me-entity-form').should('exist');

@@ -1,0 +1,73 @@
+<?php
+
+/**
+ * @file
+ * Installation hooks for Mercury Editor IEF Test.
+ */
+
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\taxonomy\Entity\Term;
+use Drupal\taxonomy\Entity\Vocabulary;
+
+/**
+ * Implements hook_install().
+ */
+function mercury_editor_ief_test_install() {
+  Vocabulary::create([
+    'vid' => 'me_test_ief',
+    'name' => 'IEF test terms',
+  ])->save();
+
+  Term::create([
+    'vid' => 'me_test_ief',
+    'name' => 'Existing IEF term',
+  ])->save();
+
+  $storage = FieldStorageConfig::create([
+    'entity_type' => 'paragraph',
+    'field_name' => 'field_me_test_ief',
+    'type' => 'entity_reference',
+    'cardinality' => -1,
+    'settings' => ['target_type' => 'taxonomy_term'],
+  ]);
+  $storage->save();
+  FieldConfig::create([
+    'field_storage' => $storage,
+    'bundle' => 'me_test_card',
+    'label' => 'IEF test terms',
+    'settings' => [
+      'handler' => 'default:taxonomy_term',
+      'handler_settings' => [
+        'target_bundles' => ['me_test_ief' => 'me_test_ief'],
+      ],
+    ],
+  ])->save();
+
+  $displays = \Drupal::service('entity_display.repository');
+  $displays->getFormDisplay('paragraph', 'me_test_card')
+    ->setComponent('field_me_test_ief', [
+      'type' => 'inline_entity_form_complex',
+      'settings' => [
+        'allow_new' => TRUE,
+        'allow_existing' => TRUE,
+        'override_labels' => TRUE,
+        'label_singular' => 'test term',
+        'label_plural' => 'test terms',
+      ],
+    ])->save();
+  $displays->getViewDisplay('paragraph', 'me_test_card')
+    ->setComponent('field_me_test_ief', [
+      'type' => 'entity_reference_label',
+      'label' => 'hidden',
+      'settings' => ['link' => FALSE],
+    ])->save();
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function mercury_editor_ief_test_uninstall() {
+  FieldStorageConfig::loadByName('paragraph', 'field_me_test_ief')->delete();
+  Vocabulary::load('me_test_ief')->delete();
+}

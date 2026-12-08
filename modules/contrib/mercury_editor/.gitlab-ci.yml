@@ -35,7 +35,7 @@ phpunit:
 
 # Add a custom Cypress job
 cypress:
-  image: cypress/included:15.8.2
+  image: cypress/included:15.20.1
   stage: test
   services:
     - name: mariadb:10.6
@@ -110,7 +110,7 @@ cypress:
     - cd tests/cypress
     - mv cypress.config.js.gitlab-ci cypress.config.js
     - mkdir -p cypress/videos cypress/screenshots
-    - npm install
+    - npm ci
     - npm run cy:run
     - kill $DRUPAL_PID || echo "Server already stopped"
   artifacts:

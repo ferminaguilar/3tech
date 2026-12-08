@@ -21,6 +21,12 @@ describe('Mercury Editor access denied tests', () => {
     cy.meStateReady();
     cy.get('#edit-title-0-value').clear();
     cy.get('#edit-title-0-value').type('Access Test Page');
+    // The empty title shows an error until the next auto-update. Saving is
+    // refused while it is showing.
+    cy.get('.me-entity-form .me-form-error-messages .messages--error').should(
+      'not.exist',
+    );
+    cy.iframe('#me-preview').find('.page-title').contains('Access Test Page');
     cy.meSavePage();
 
     // Save the current URL before exiting the editor.

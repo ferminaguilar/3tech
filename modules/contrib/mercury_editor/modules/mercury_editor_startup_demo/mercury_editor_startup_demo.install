@@ -683,7 +683,9 @@ function mercury_editor_startup_demo_install() {
  */
 function mercury_editor_startup_demo_uninstall() {
   $test_ct = NodeType::load('me_test_ct');
-  $test_ct->delete();
+  if ($test_ct) {
+    $test_ct->delete();
+  }
 }
 
 /**

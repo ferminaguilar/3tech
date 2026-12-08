@@ -106,6 +106,17 @@ class SaveAsTemplate extends ControllerBase {
       'content' => $field_content,
       'status' => TRUE,
     ]);
+
+    // Pre-populate the context from the current layout's entity and field so
+    // that the new template is scoped to where it was created by default.
+    $layout_entity = $layout_paragraphs_layout->getEntity();
+    if ($layout_entity && method_exists($layout_paragraphs_layout, 'getFieldName')) {
+      $entity_type_id = $layout_entity->getEntityTypeId();
+      $bundle = $layout_entity->bundle();
+      $field_name = $layout_paragraphs_layout->getFieldName();
+      $me_template->set('contexts', ["$entity_type_id:$bundle:$field_name"]);
+    }
+
     $form_object = $this->entityTypeManager->getFormObject('me_template', 'dialog')->setEntity($me_template);
     $form = $this->formBuilder->getForm($form_object, $this->layoutParagraphsLayout);
     if ($this->isAjax()) {

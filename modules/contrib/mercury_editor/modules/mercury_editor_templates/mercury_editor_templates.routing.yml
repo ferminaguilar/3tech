@@ -6,6 +6,13 @@ entity.me_template.settings:
   requirements:
     _permission: 'administer mercury editor template'
 
+mercury_editor_templates.category_autocomplete:
+  path: '/me-template/autocomplete/category'
+  defaults:
+    _controller: '\Drupal\mercury_editor_templates\Controller\CategoryAutocompleteController::autocomplete'
+  requirements:
+    _permission: 'create mercury editor template+edit mercury editor template'
+
 mercury_editor_templates.save_as_template:
   path: 'admin/mercury-editor/save-as-template/{layout_paragraphs_layout}/{uuid}'
   defaults:

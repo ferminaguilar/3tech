@@ -106,6 +106,11 @@ class MercuryEditorEntityFormAlterer {
     $form['#attributes']['class'][] = 'me-autosave-form';
     $form['#attributes']['class'][] = 'me-autosave';
 
+    // Store the form entity before the layout repository synchronizes its
+    // paragraph fields. A widget AJAX rebuild can still hold an older copy of
+    // those fields, including before a component was added in the preview.
+    $this->tempstore->set($entity);
+
     // Temporarily save a reference to the layout paragraphs layout builder in
     // the entity so we can swap the field for the builder when rendering.
     $lp_storage_keys = [];
@@ -142,7 +147,6 @@ class MercuryEditorEntityFormAlterer {
     if (!$form_state->get('init')) {
       $form_state->set('init', TRUE);
     }
-    $this->tempstore->set($entity);
 
     if ($this->isMercuryAutosaveEnabled()) {
       $form['actions']['autosave'] = [
@@ -161,6 +165,16 @@ class MercuryEditorEntityFormAlterer {
           ],
         ],
       ];
+      // Inline Entity Form's complex widget only copies its entities into the
+      // field when the triggering button carries its trigger flag, which it
+      // sets on the standard entity form actions only. Autosave validates the
+      // whole entity, so without the flag a required field using that widget
+      // is always empty and its error blocks saving. The flag alone is set:
+      // the inline entities are still saved by the Save button only.
+      // @see https://www.drupal.org/project/inline_entity_form/issues/2830136
+      if ($form_state->get('inline_entity_form') !== NULL) {
+        $form['actions']['autosave']['#ief_submit_trigger'] = TRUE;
+      }
     }
     if (isset($form['actions']['delete'])) {
       $form['actions']['delete']['#attributes']['target'] = '_self';

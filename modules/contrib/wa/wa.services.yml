@@ -10,9 +10,17 @@ services:
     class: Drupal\wa\Service\PasskeyLabeler
     arguments: ['@string_translation', '@config.factory']
 
+  wa.attestation_chain_validator:
+    class: Drupal\wa\Service\AttestationChainValidator
+    arguments: ['@datetime.time']
+
+  wa.attestation_roots:
+    class: Drupal\wa\Service\AttestationRootRepository
+    arguments: ['@config.factory', '@datetime.time']
+
   wa.webauthn:
     class: Drupal\wa\Service\WebAuthnService
-    arguments: ['@request_stack', '@config.factory', '@datetime.time']
+    arguments: ['@request_stack', '@config.factory', '@datetime.time', '@wa.attestation_roots', '@wa.attestation_chain_validator']
 
   wa.ticket_service:
     class: Drupal\wa\Service\PasskeyTicketService

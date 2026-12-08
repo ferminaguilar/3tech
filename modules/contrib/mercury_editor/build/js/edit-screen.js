@@ -5,7 +5,7 @@
     // Catch all Ajax errors and send to home page.
     // @todo Consider a more elegant / graceful way to handle errors.
     $(document).ajaxError((event, xhr) => {
-      if (xhr.status >= 400) {
+      if (xhr.status >= 400 && !Drupal.mercuryEditorSaveLock?.isRedirecting()) {
         // eslint-disable-next-line no-alert
         alert(Drupal.t('Something went wrong. Please try again.'));
         window.location.href = `${window.location.origin}${window.location.pathname}?_ts=${Date.now()}`;
@@ -36,7 +36,14 @@
       }
     }
 
-    function checkFormForErrors(formSelector, reportValidity = false) {
+    // Whether the last save was sent while the entity form showed error messages.
+    let savedWithErrorMessages = false;
+
+    function checkFormForErrors(
+      formSelector,
+      reportValidity = false,
+      errorMessages = true,
+    ) {
       const form = document.querySelector(formSelector);
       if (!form) {
         return false;
@@ -58,25 +65,34 @@
         }
         return true;
       }
-      const errorMessages = form.querySelectorAll(
-        '.me-form-error-messages .messages--error',
+      return (
+        errorMessages &&
+        form.querySelectorAll('.me-form-error-messages .messages--error').length >
+          0
       );
-      if (errorMessages.length) {
-        return true;
-      }
-      return false;
     }
+
+    let saveQueued = false;
 
     /**
      * Save the content.
      * @param {Event} event The click event.
      */
     function save() {
-      if (
-        Drupal.mercuryEditorSaveLock?.isLocked() ||
-        historyPending ||
-        $.active > 0
-      ) {
+      if (Drupal.mercuryEditorSaveLock?.isLocked() || historyPending) {
+        return;
+      }
+      if ($.active > 0) {
+        // A request that is running, such as an auto-update, would make the save
+        // be dropped. Save once it has been answered instead. The form is
+        // serialized when the save is sent, so it carries the latest changes.
+        if (!saveQueued) {
+          saveQueued = true;
+          $(document).one('ajaxStop.meSaveQueue', () => {
+            saveQueued = false;
+            save();
+          });
+        }
         return;
       }
       const saveBtn = document.querySelector(
@@ -95,7 +111,7 @@
         if (checkFormForErrors('.layout-paragraphs-component-form', true)) {
           return;
         }
-        if (checkFormForErrors('.me-entity-form', true)) {
+        if (checkFormForErrors('.me-entity-form', true, false)) {
           const uuid = document.querySelector('[name="uuid"]')?.value;
           if (uuid) {
             Drupal.mercuryEditorBus.post('preview:unselectComponent', {
@@ -104,6 +120,12 @@
           }
           return;
         }
+        // Error messages on the entity form are those of an earlier validation.
+        // What they report may be fixed since, for example in a component, and
+        // a change to a component does not validate the entity form again. The
+        // save is sent so the server validates the entity as it is now. If it
+        // is refused again, the component form is closed so the messages show.
+        savedWithErrorMessages = checkFormForErrors('.me-entity-form');
         // Close the Layout Paragraphs dialog if open.
         // document.querySelector('mercury-dialog.lpb-dialog[open]')?.close();
         // No JS errors, proceed to save.
@@ -363,12 +385,20 @@
         // This works because '.me-entity-form' is the form for the parent entity,
         // not a component.
         if (context?.classList?.contains('me-entity-form')) {
+          // A save sent with error messages on the entity form was refused
+          // again: close the component form so the messages can be seen.
+          const refusedAgain =
+            savedWithErrorMessages && checkFormForErrors('.me-entity-form');
+          savedWithErrorMessages = false;
           Drupal.mercuryEditorSaveLock.afterUnlock(() => {
             const uuid = document.querySelector('[name="uuid"]')?.value;
             if (uuid) {
-              Drupal.mercuryEditorBus.post('preview:selectComponent', {
-                uuid,
-              });
+              Drupal.mercuryEditorBus.post(
+                refusedAgain
+                  ? 'preview:unselectComponent'
+                  : 'preview:selectComponent',
+                { uuid },
+              );
             }
           });
         }
@@ -444,6 +474,27 @@
      * Ajax command to show save success feedback.
      */
     Drupal.AjaxCommands.prototype.mercuryEditorSaveSuccess = () => {
+      // A component form that is open was built before the save. Its cached form
+      // state still holds the component, and the entities it references, as they
+      // were then: what was new is still unsaved there, so changes made in that
+      // form after the save are dropped, or an entity is inserted a second time.
+      // Load the form again so it is built from the saved entity.
+      const uuid = document.querySelector(
+        '.layout-paragraphs-component-form [name="uuid"]',
+      )?.value;
+      if (uuid) {
+        const reloadComponentForm = () => {
+          Drupal.mercuryEditorBus.post('preview:selectComponent', {
+            uuid,
+            forceReload: true,
+          });
+        };
+        if (Drupal.mercuryEditorSaveLock?.afterUnlock) {
+          Drupal.mercuryEditorSaveLock.afterUnlock(reloadComponentForm);
+        } else {
+          reloadComponentForm();
+        }
+      }
       const btn = document.querySelector('#me-save-btn');
       btn.classList.add('me-button--saved');
       btn.innerHTML = `${Drupal.t('Saved!')}`;

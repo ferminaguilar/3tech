@@ -134,6 +134,45 @@ Cypress.Commands.add('meStateReady', () => {
 });
 
 /**
+ * Closes the active component chooser dialog.
+ *
+ * Clicks the shadow-DOM close button (part="close-button") on the open
+ * lpb-dialog. This is more reliable than keyboard events because it uses the
+ * native <form method="dialog"> submit mechanism built into the component.
+ */
+Cypress.Commands.add('meCloseDialog', () => {
+  cy.get('mercury-dialog[id^=lpb-dialog-][open]')
+    .shadow()
+    .find('button[part="close-button"]')
+    .click();
+  cy.get('mercury-dialog[id^=lpb-dialog-][open]').should('not.exist');
+});
+
+/**
+ * Runs a PHP snippet via drush php:eval inside the ddev container.
+ *
+ * @param {string} phpCode Raw PHP code (no escaping needed).
+ */
+Cypress.Commands.add('drushPhpEval', (phpCode) => {
+  const drushCmd = Cypress.expose('drushCommand');
+  // Escape backslashes, double-quotes, and dollar signs — these must always
+  // be escaped inside the double-quoted php:eval argument.
+  let escaped = phpCode
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$');
+  // When drushCommand wraps the command in bash -c '...', any single quote
+  // in the PHP code would break the outer single-quoted shell string. Use the
+  // POSIX '\'' pattern to safely embed them. This is NOT needed (and breaks
+  // things) when drushCommand uses no bash wrapper (e.g. CI mode).
+  if (drushCmd.includes("bash -c '")) {
+    escaped = escaped.replace(/'/g, "'\\''");
+  }
+  const execCommand = drushCmd.replace('$COMMAND', `php:eval "${escaped}"`);
+  return cy.exec(execCommand);
+});
+
+/**
  * Runs a series of basic ME tests (add layouts, edit them, etc.) using 3.x behavior.
  */
 Cypress.Commands.add('basicMercuryEditorInteractions', () => {

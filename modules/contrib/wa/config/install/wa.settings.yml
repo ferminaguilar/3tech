@@ -1,3 +1,4 @@
+allow_any_authenticator: true
 allowed_aaguids: []
 custom_aaguid_labels: []
 enable_passkey_login: false
@@ -6,3 +7,5 @@ user_verification: required
 resident_key: required
 enforce_user_handle: false
 revoke_on_password_change: true
+attestation_policy: none
+attestation_roots: []

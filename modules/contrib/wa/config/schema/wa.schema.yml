@@ -2,6 +2,9 @@ wa.settings:
   type: config_object
   label: 'WebAuthn settings'
   mapping:
+    allow_any_authenticator:
+      type: boolean
+      label: 'Allow any authenticator'
     allowed_aaguids:
       type: sequence
       label: 'Allowed AAGUIDs for passkey login'
@@ -34,6 +37,25 @@ wa.settings:
     revoke_on_password_change:
       type: boolean
       label: 'Revoke passkeys on password change or reset'
+    attestation_policy:
+      type: string
+      label: 'Authenticator attestation policy'
+    attestation_roots:
+      type: sequence
+      label: 'Trusted attestation root certificates'
+      sequence:
+        type: mapping
+        label: 'Root certificate'
+        mapping:
+          certificate:
+            type: string
+            label: 'PEM certificate'
+          aaguids:
+            type: sequence
+            label: 'AAGUIDs the certificate may vouch for (empty for any)'
+            sequence:
+              type: string
+              label: 'AAGUID'
     passkey_add_notification_subject:
       type: label
       label: 'Passkey Added Notification Subject'

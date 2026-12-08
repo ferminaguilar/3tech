@@ -2,3 +2,8 @@ mercury_editor_templates:
   css:
     component:
       css/mercury-editor-templates.css: {}
+
+mercury_editor_templates_chooser:
+  css:
+    component:
+      css/mercury-editor-templates-chooser.css: {}

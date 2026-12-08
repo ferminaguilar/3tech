@@ -874,9 +874,11 @@ function mercury_editor_preprocess_layout_paragraphs_builder_component_menu(&$va
       if ($key == 'templates') {
         continue;
       }
-      $variables['groups'][$key]['items'] = array_filter($variables['groups'][$key]['items'], function ($component) use ($template_components) {
-        return !in_array($component, $template_components);
-      });
+      $variables['groups'][$key]['items'] = array_filter(
+        $variables['groups'][$key]['items'],
+        fn($id) => !isset($template_components[$id]),
+        ARRAY_FILTER_USE_KEY
+      );
     }
   }
 
@@ -914,7 +916,8 @@ function mercury_editor_preprocess_field(&$variables) {
     return;
   }
   if (isset($variables['entity_type']) && isset($variables['element']['#object'])) {
-    // Add a specific class for title fields to make them easier to target in AJAX updates.
+    // Add a specific class for title fields to make them easier to target
+    // in AJAX updates.
     $entity = $variables['element']['#object'];
     $field_name = $variables['field_name'];
     $entity_type = $entity->getEntityType();

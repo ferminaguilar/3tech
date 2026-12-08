@@ -1,3 +1,21 @@
+/**
+ * Expands the error messages box only if it is collapsed.
+ *
+ * The disclosure button is a toggle, and its state persists in sessionStorage
+ * (and is expanded by "Save changes"), so a blind click can close the box.
+ */
+const expandErrorMessages = (buttonSelector) => {
+  cy.get(buttonSelector).then(($button) => {
+    const collapsed = $button
+      .closest('.me-form-error-messages__wrapper')
+      .find('.me-form-error-messages')
+      .is('[hidden]');
+    if (collapsed) {
+      cy.wrap($button).click();
+    }
+  });
+};
+
 describe('Mercury Editor validation and messages tests.', () => {
   before(() => {
     // Install the Mercury Editor test module.
@@ -11,6 +29,8 @@ describe('Mercury Editor validation and messages tests.', () => {
   beforeEach(() => {
     // Login as admin.
     cy.loginUserByUid(1);
+    // Start each test with the error messages in their default collapsed state.
+    cy.window().then((win) => win.sessionStorage.clear());
   });
 
   after(() => {
@@ -33,9 +53,9 @@ describe('Mercury Editor validation and messages tests.', () => {
     )
       .should('be.visible')
       .and('have.class', 'error');
-    cy.get(
+    expandErrorMessages(
       'mercury-dialog[id^=lpb-dialog-] .layout-paragraphs-component-form .me-form-error-messages__button',
-    ).click();
+    );
     cy.get(
       'mercury-dialog[id^=lpb-dialog-] .layout-paragraphs-component-form .messages--error',
     )
@@ -79,9 +99,9 @@ describe('Mercury Editor validation and messages tests.', () => {
       cy.meSaveComponent();
     });
 
-    cy.get(
+    expandErrorMessages(
       '.layout-paragraphs-component-form .me-form-error-messages__button',
-    ).click();
+    );
     cy.get(
       '.layout-paragraphs-component-form .me-form-error-messages__wrapper .messages--error',
     )
@@ -101,7 +121,7 @@ describe('Mercury Editor validation and messages tests.', () => {
     cy.get('form.node-form .me-form-error-messages__button').should(
       'be.visible',
     );
-    cy.get('form.node-form .me-form-error-messages__button').click();
+    expandErrorMessages('form.node-form .me-form-error-messages__button');
     cy.get('form.node-form .me-form-error-messages__wrapper .messages--error')
       .should('be.visible')
       .and('have.length', 1)
@@ -138,7 +158,7 @@ describe('Mercury Editor validation and messages tests.', () => {
     cy.get('.me-form-error-messages__button', {
       timeout: 10000,
     }).should('be.visible');
-    cy.get('.me-form-error-messages__button').click();
+    expandErrorMessages('.me-form-error-messages__button');
     cy.get('form.node-form .me-form-error-messages__wrapper .messages--error')
       .should('be.visible')
       .and('contain', ' field is required.')
