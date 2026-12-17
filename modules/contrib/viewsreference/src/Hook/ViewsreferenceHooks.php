@@ -11,7 +11,7 @@ use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Hook\Order\Order;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
-use Drupal\viewsreference\ViewsReferenceCompression;
+use Drupal\viewsreference\ViewsReferenceCompressionInterface;
 use Drupal\viewsreference\ViewsReferenceSettingsHash;
 use Drupal\views\ViewExecutable;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -27,7 +27,7 @@ class ViewsreferenceHooks {
     protected readonly ModuleExtensionList $moduleExtensionList,
     protected readonly RendererInterface $renderer,
     #[Autowire(service: 'viewsreference.compression')]
-    protected readonly ViewsReferenceCompression $compression,
+    protected readonly ViewsReferenceCompressionInterface $compression,
     #[Autowire(service: 'plugin.manager.viewsreference.setting')]
     protected readonly PluginManagerInterface $settingManager,
     #[Autowire(service: 'viewsreference.settings_hash')]
